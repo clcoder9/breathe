@@ -143,32 +143,44 @@
     </div>
 
     <!-- TABS -->
-    <nav class="settings-tab-bar" role="tablist" aria-label="Settings Categories">
-      <button type="button" class="tab-btn active" role="tab" aria-selected="true" id="tab-pattern" data-tab="pattern">
-        <span class="tab-icon">🌬️</span>
-        <span class="tab-label">Pattern</span>
+    <div class="settings-tab-bar-wrap">
+      <button type="button" id="tab-scroll-prev" class="tab-scroll-btn tab-scroll-prev" aria-label="Scroll settings tabs left" tabindex="-1" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="15 18 9 12 15 6"/>
+        </svg>
       </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-holds" data-tab="holds">
-        <span class="tab-icon">⏱️</span>
-        <span class="tab-label">Holds</span>
+      <nav id="settings-tab-bar" class="settings-tab-bar" role="tablist" aria-label="Settings Categories">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" id="tab-pattern" data-tab="pattern">
+          <span class="tab-icon">🌬️</span>
+          <span class="tab-label">Pattern</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-holds" data-tab="holds">
+          <span class="tab-icon">⏱️</span>
+          <span class="tab-label">Holds</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-routine" data-tab="routine">
+          <span class="tab-icon">⛓️</span>
+          <span class="tab-label">Routine</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-audio" data-tab="audio">
+          <span class="tab-icon">🔊</span>
+          <span class="tab-label">Audio</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-ambience" data-tab="ambience">
+          <span class="tab-icon">🌊</span>
+          <span class="tab-label">Ambience</span>
+        </button>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-visuals" data-tab="visuals">
+          <span class="tab-icon">🎨</span>
+          <span class="tab-label">Visuals</span>
+        </button>
+      </nav>
+      <button type="button" id="tab-scroll-next" class="tab-scroll-btn tab-scroll-next" aria-label="Scroll settings tabs right" tabindex="-1" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
       </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-routine" data-tab="routine">
-        <span class="tab-icon">⛓️</span>
-        <span class="tab-label">Routine</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-audio" data-tab="audio">
-        <span class="tab-icon">🔊</span>
-        <span class="tab-label">Audio</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-ambience" data-tab="ambience">
-        <span class="tab-icon">🌊</span>
-        <span class="tab-label">Ambience</span>
-      </button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-visuals" data-tab="visuals">
-        <span class="tab-icon">🎨</span>
-        <span class="tab-label">Visuals</span>
-      </button>
-    </nav>
+    </div>
 
     <!-- PANELS -->
     <div class="drawer-body">

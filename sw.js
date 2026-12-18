@@ -1,4 +1,4 @@
-var CACHE_NAME = 'pranayama-v31';
+var CACHE_NAME = 'pranayama-v32';
 var ASSETS = [
   './',
   './index.html',

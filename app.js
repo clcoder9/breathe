@@ -6865,8 +6865,50 @@ var Stats = (function() {
 /* ======== App.SettingsDrawer ======== */
 App.SettingsDrawer = (function() {
   var drawer, backdrop, closeBtn, doneBtn, badge, summaryPill;
+  var tabBar, tabScrollPrev, tabScrollNext;
   var tabBtns = [], tabPanels = [];
   var activeTab = 'pattern';
+
+  function updateTabScrollState() {
+    if(!tabBar) return;
+    var maxScroll = Math.max(0, (tabBar.scrollWidth || 0) - (tabBar.clientWidth || 0));
+    var canScroll = maxScroll > 2;
+    var cur = tabBar.scrollLeft || 0;
+    var atStart = cur <= 1;
+    var atEnd = cur >= maxScroll - 1;
+    if(tabScrollPrev) {
+      tabScrollPrev.hidden = !canScroll;
+      tabScrollPrev.disabled = !canScroll || atStart;
+    }
+    if(tabScrollNext) {
+      tabScrollNext.hidden = !canScroll;
+      tabScrollNext.disabled = !canScroll || atEnd;
+    }
+    if(tabBar.classList) {
+      tabBar.classList.toggle('more-start', canScroll && !atStart);
+      tabBar.classList.toggle('more-end', canScroll && !atEnd);
+    }
+  }
+
+  function scrollTabsBy(direction) {
+    if(!tabBar) return;
+    var maxScroll = Math.max(0, (tabBar.scrollWidth || 0) - (tabBar.clientWidth || 0));
+    var step = Math.max(120, Math.round((tabBar.clientWidth || 300) * 0.65));
+    var reducedMotion = false;
+    if(typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      try { reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch(e) {}
+    }
+    if(typeof tabBar.scrollBy === 'function') {
+      try {
+        tabBar.scrollBy({ left: direction * step, behavior: reducedMotion ? 'auto' : 'smooth' });
+      } catch(e) {
+        tabBar.scrollLeft = Math.max(0, Math.min(maxScroll, (tabBar.scrollLeft || 0) + direction * step));
+      }
+    } else {
+      tabBar.scrollLeft = Math.max(0, Math.min(maxScroll, (tabBar.scrollLeft || 0) + direction * step));
+    }
+    updateTabScrollState();
+  }
 
   function updateSummaryPill() {
     if(!App.Config) return;
@@ -6922,7 +6964,10 @@ App.SettingsDrawer = (function() {
       btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
       btn.setAttribute('tabindex', isMatch ? '0' : '-1');
       if(isMatch && btn.scrollIntoView) {
-        try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e) {}
+        try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' }); }
+        catch(e) {
+          try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e2) {}
+        }
       }
     });
     tabPanels.forEach(function(panel) {
@@ -6934,6 +6979,7 @@ App.SettingsDrawer = (function() {
         panel.setAttribute('hidden', '');
       }
     });
+    updateTabScrollState();
   }
 
   function open(tabName) {
@@ -6948,6 +6994,8 @@ App.SettingsDrawer = (function() {
     if(backdrop) backdrop.classList.add('open');
     if(drawer)   drawer.classList.add('open');
     document.body.classList.add('drawer-open');
+    updateTabScrollState();
+    if(typeof requestAnimationFrame === 'function') requestAnimationFrame(updateTabScrollState);
     if(drawer && App.ModalFocus) App.ModalFocus.trap(drawer);
   }
 
@@ -6993,8 +7041,36 @@ App.SettingsDrawer = (function() {
       });
     }
 
-    tabBtns   = Array.prototype.slice.call(document.querySelectorAll('.settings-tab-bar .tab-btn'));
-    tabPanels = Array.prototype.slice.call(document.querySelectorAll('.drawer-body .tab-panel'));
+    tabBar        = document.getElementById('settings-tab-bar') || document.querySelector('.settings-tab-bar');
+    tabScrollPrev = document.getElementById('tab-scroll-prev');
+    tabScrollNext = document.getElementById('tab-scroll-next');
+    tabBtns       = Array.prototype.slice.call(document.querySelectorAll('.settings-tab-bar .tab-btn'));
+    tabPanels     = Array.prototype.slice.call(document.querySelectorAll('.drawer-body .tab-panel'));
+
+    if(tabScrollPrev) tabScrollPrev.addEventListener('click', function() { scrollTabsBy(-1); });
+    if(tabScrollNext) tabScrollNext.addEventListener('click', function() { scrollTabsBy(1); });
+
+    if(tabBar) {
+      tabBar.addEventListener('wheel', function(ev) {
+        var maxScroll = Math.max(0, (tabBar.scrollWidth || 0) - (tabBar.clientWidth || 0));
+        if(maxScroll <= 2 || ev.ctrlKey) return;
+        if(Math.abs(ev.deltaY) > Math.abs(ev.deltaX) && ev.deltaY !== 0) {
+          var dy = ev.deltaY;
+          if(ev.deltaMode === 1) dy *= 24;
+          else if(ev.deltaMode === 2) dy *= (tabBar.clientWidth || 300);
+          ev.preventDefault();
+          tabBar.scrollLeft = Math.max(0, Math.min(maxScroll, (tabBar.scrollLeft || 0) + dy));
+          updateTabScrollState();
+        }
+      }, { passive: false });
+      tabBar.addEventListener('scroll', updateTabScrollState, { passive: true });
+      if(typeof ResizeObserver === 'function') {
+        try { new ResizeObserver(updateTabScrollState).observe(tabBar); } catch(e) {}
+      }
+    }
+    if(typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      window.addEventListener('resize', updateTabScrollState);
+    }
 
     tabBtns.forEach(function(btn, idx) {
       btn.setAttribute('tabindex', btn.classList.contains('active') ? '0' : '-1');
@@ -7002,11 +7078,13 @@ App.SettingsDrawer = (function() {
         selectTab(btn.getAttribute('data-tab'));
       });
       btn.addEventListener('keydown', function(ev) {
-        if(ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+        var nextIdx = -1;
+        if(ev.key === 'ArrowRight') nextIdx = (idx + 1) % tabBtns.length;
+        else if(ev.key === 'ArrowLeft') nextIdx = (idx - 1 + tabBtns.length) % tabBtns.length;
+        else if(ev.key === 'Home') nextIdx = 0;
+        else if(ev.key === 'End') nextIdx = tabBtns.length - 1;
+        else return;
         ev.preventDefault();
-        var nextIdx = ev.key === 'ArrowRight'
-          ? (idx + 1) % tabBtns.length
-          : (idx - 1 + tabBtns.length) % tabBtns.length;
         var nextBtn = tabBtns[nextIdx];
         if(nextBtn) {
           selectTab(nextBtn.getAttribute('data-tab'));
@@ -7015,6 +7093,7 @@ App.SettingsDrawer = (function() {
       });
     });
 
+    updateTabScrollState();
     updateSummaryPill();
     updatePresetBadge();
   }
@@ -7026,7 +7105,8 @@ App.SettingsDrawer = (function() {
     isOpen: isOpen,
     selectTab: selectTab,
     updateSummaryPill: updateSummaryPill,
-    updatePresetBadge: updatePresetBadge
+    updatePresetBadge: updatePresetBadge,
+    updateTabScrollState: updateTabScrollState
   };
 })();
 

@@ -33,6 +33,16 @@ assert(html.includes('id="nostril-indicator"'), 'HTML must include #nostril-indi
 assert(html.includes('id="nostril-arc"'), 'HTML must include #nostril-arc');
 assert(html.includes('id="bolt-overlay"'), 'HTML must include #bolt-overlay');
 assert(html.includes('id="cfg-breath-style"'), 'HTML must include #cfg-breath-style');
+assert(html.includes('class="settings-tab-bar-wrap"'), 'HTML must include .settings-tab-bar-wrap');
+assert(html.includes('id="settings-tab-bar"'), 'HTML must include #settings-tab-bar');
+assert(html.includes('id="tab-scroll-prev"'), 'HTML must include #tab-scroll-prev');
+assert(html.includes('id="tab-scroll-next"'), 'HTML must include #tab-scroll-next');
+assert(!css.includes('scrollbar-width: none'), 'CSS must not hide settings tab bar scrollbar with scrollbar-width: none');
+assert(!css.includes('.settings-tab-bar::-webkit-scrollbar { display: none; }'), 'CSS must not hide settings tab bar scrollbar in WebKit');
+assert(css.includes('scrollbar-width: thin'), 'CSS must style visible thin scrollbar on tab bar');
+assert(css.includes('scrollbar-color:'), 'CSS must define scrollbar-color for tab bar');
+assert(css.includes('scroll-padding-inline:'), 'CSS must define scroll-padding-inline on tab bar');
+assert(css.includes('@property --fade-start'), 'CSS must register @property --fade-start for tab bar edge fades');
 
 const swCode = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
 assert(/CACHE_NAME\s*=\s*'pranayama-v\d+'/.test(swCode), 'sw.js must use versioned pranayama-vN cache');
@@ -949,6 +959,48 @@ App.UI.enterSleep();
 assert(!elementsById['sleep-hint'].textContent.includes('SILENT'), 'Bugfix 13: enterSleep must check ambience2 before showing SILENT');
 App.UI.exitSleep();
 App.Config.set('ambience2', 'off');
+
+// Desktop Settings Tab Bar horizontal scroll regression checks
+const tabBarEl = elementsById['settings-tab-bar'];
+const tabPrevBtn = elementsById['tab-scroll-prev'];
+const tabNextBtn = elementsById['tab-scroll-next'];
+tabBarEl.scrollWidth = 560;
+tabBarEl.clientWidth = 380;
+tabBarEl.scrollLeft = 0;
+App.SettingsDrawer.open();
+assert.strictEqual(tabPrevBtn.hidden, false, 'Tab scroll prev button must be visible when tabs overflow');
+assert.strictEqual(tabPrevBtn.disabled, true, 'Tab scroll prev button must be disabled at scrollLeft=0');
+assert.strictEqual(tabNextBtn.hidden, false, 'Tab scroll next button must be visible when tabs overflow');
+assert.strictEqual(tabNextBtn.disabled, false, 'Tab scroll next button must be enabled when more tabs exist on right');
+
+tabNextBtn.click();
+assert(tabBarEl.scrollLeft > 0, 'Clicking tab scroll next button must scroll tab bar right');
+assert.strictEqual(tabPrevBtn.disabled, false, 'Tab scroll prev button must be enabled after scrolling right');
+
+let wheelPrevented = false;
+tabBarEl.dispatchEvent({
+  type: 'wheel',
+  deltaY: 120,
+  deltaX: 0,
+  deltaMode: 0,
+  ctrlKey: false,
+  preventDefault() { wheelPrevented = true; }
+});
+assert.strictEqual(wheelPrevented, true, 'Vertical wheel event on overflowing tab bar must preventDefault and translate to horizontal scroll');
+assert.strictEqual(tabBarEl.scrollLeft, 180, 'Vertical wheel scroll must advance tab bar to maxScroll (180)');
+assert.strictEqual(tabNextBtn.disabled, true, 'Tab scroll next button must be disabled at maxScroll');
+
+tabPrevBtn.click();
+assert(tabBarEl.scrollLeft < 180, 'Clicking tab scroll prev button must scroll tab bar left');
+assert.strictEqual(tabNextBtn.disabled, false, 'Tab scroll next button must re-enable after scrolling left');
+
+tabBarEl.scrollWidth = 380;
+tabBarEl.clientWidth = 380;
+tabBarEl.scrollLeft = 0;
+App.SettingsDrawer.updateTabScrollState();
+assert.strictEqual(tabPrevBtn.hidden, true, 'Tab scroll prev button must hide when tabs fit without overflow');
+assert.strictEqual(tabNextBtn.hidden, true, 'Tab scroll next button must hide when tabs fit without overflow');
+App.SettingsDrawer.close();
 
 console.log('✓ All v3.1 regression tests verified.');
 console.log('\nALL TESTS PASSED SUCCESSFULLY!');
