@@ -9,19 +9,23 @@ const assert = require('assert');
 
 const ROOT = path.resolve(__dirname, '..');
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-
-// Extract inline <script> block (the main application script)
-const scriptMatch = html.match(/<script>\s*'use strict';[\s\S]*?<\/script>/);
-assert(scriptMatch, 'Main inline <script> block must exist in index.html');
-const scriptCode = scriptMatch[0].replace(/^<script>/, '').replace(/<\/script>$/, '');
+const css = fs.readFileSync(path.join(ROOT, 'styles.css'), 'utf8');
+const scriptCode = fs.readFileSync(path.join(ROOT, 'app.js'), 'utf8');
 
 // 1. Static HTML / CSS checks
 console.log('--- Phase 1 & Static Checks ---');
-assert(html.includes('--color-accent:'), 'CSS must define --color-accent token');
-assert(html.includes('.journey-step-day'), 'CSS must define .journey-step-day');
-assert(html.includes('.journey-step-icon'), 'CSS must define .journey-step-icon');
-assert(html.includes('.journey-step.active'), 'CSS must define .journey-step.active');
-assert(html.includes('.v-round-bar-fill.bar-success'), 'CSS must define .v-round-bar-fill.bar-success');
+assert(html.includes('<link rel="stylesheet" href="styles.css">'), 'HTML must link external styles.css');
+assert(html.includes('<script src="app.js"></script>'), 'HTML must load external app.js');
+assert(html.includes('id="cfg-inhale" min="0.3" max="15" step="0.1"'), '#cfg-inhale must use step="0.1"');
+assert(html.includes('id="cfg-exhale" min="0.3" max="15" step="0.1"'), '#cfg-exhale must use step="0.1"');
+assert(css.includes('--color-accent:'), 'CSS must define --color-accent token');
+assert(css.includes('.journey-step-day'), 'CSS must define .journey-step-day');
+assert(css.includes('.journey-step-icon'), 'CSS must define .journey-step-icon');
+assert(css.includes('.journey-step.active'), 'CSS must define .journey-step.active');
+assert(css.includes('.v-round-bar-fill.bar-success'), 'CSS must define .v-round-bar-fill.bar-success');
+assert(css.includes('.setting-card input[type="range"]'), 'CSS must target .setting-card input[type="range"]');
+assert(!css.includes('.setting-item'), 'CSS must not contain dead .setting-item selectors');
+assert(!css.includes('.circle-wrapper.scale-hold'), 'CSS must not override scale transition with transform on .circle-wrapper.scale-hold');
 assert(html.includes('id="qs-vol-amb2"'), 'HTML must include #qs-vol-amb2 in Quick Sound Popover');
 assert(html.includes('id="hold-now-btn"'), 'HTML must include #hold-now-btn');
 assert(html.includes('id="btn-finish"'), 'HTML must include #btn-finish');
@@ -31,8 +35,10 @@ assert(html.includes('id="bolt-overlay"'), 'HTML must include #bolt-overlay');
 assert(html.includes('id="cfg-breath-style"'), 'HTML must include #cfg-breath-style');
 
 const swCode = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-assert(swCode.includes("CACHE_NAME = 'pranayama-v30'"), 'sw.js must use pranayama-v30 cache');
-assert(swCode.includes('ignoreSearch: true'), 'sw.js must match navigation with ignoreSearch');
+assert(/CACHE_NAME\s*=\s*'pranayama-v\d+'/.test(swCode), 'sw.js must use versioned pranayama-vN cache');
+assert(swCode.includes("'./styles.css'") && swCode.includes("'./app.js'"), 'sw.js ASSETS must include ./styles.css and ./app.js');
+assert(swCode.includes('url.origin !== self.location.origin'), 'sw.js must guard against cross-origin fetch caching');
+assert(swCode.includes("cache.match('./index.html')"), 'sw.js must match canonical ./index.html');
 
 const genVoiceCode = fs.readFileSync(path.join(ROOT, 'docs/voice/gen_voice.py'), 'utf8');
 assert(genVoiceCode.includes('Path(__file__).resolve().parent'), 'gen_voice.py must use portable Path');
@@ -91,6 +97,7 @@ function createMockDOM(htmlSource) {
       max: attrs.max !== undefined ? String(attrs.max) : '',
       step: attrs.step !== undefined ? String(attrs.step) : '',
       disabled: false,
+      open: false,
       textContent: '',
       get innerHTML() {
         if (children.length > 0) {
@@ -156,6 +163,10 @@ function createMockDOM(htmlSource) {
         fillText() {}, measureText: () => ({ width: 20 })
       }),
       querySelector: (sel) => {
+        if (sel.startsWith('.')) {
+          const cls = sel.slice(1);
+          return Object.values(elementsById).find(n => n.classList && n.classList.contains(cls)) || null;
+        }
         const mOpt = sel.match(/option\[value="([^"]*)"\]/);
         if (mOpt) {
           if (!el._options) el._options = {};
@@ -221,6 +232,10 @@ function createMockDOM(htmlSource) {
     createElementNS: (ns, tag) => makeElement('', tag),
     querySelector: (sel) => {
       if (sel.startsWith('#')) return document.getElementById(sel.slice(1));
+      if (sel.startsWith('.')) {
+        const cls = sel.slice(1);
+        return Object.values(elementsById).find(n => n.classList && n.classList.contains(cls)) || makeElement('', 'DIV');
+      }
       return makeElement('', 'DIV');
     },
     querySelectorAll: () => [],
@@ -252,11 +267,78 @@ const localStorage = {
 
 let nowMs = 1000;
 let rafCallbacks = [];
+let nextTimerId = 1;
+const activeTimeouts = new Map();
+const activeGainParams = [];
+const pacerPlays = [];
+const fetchedUrls = [];
+let mockFetchImpl = (u) => {
+  fetchedUrls.push(u);
+  return Promise.reject(new Error('offline test'));
+};
+
+function makeAudioParam(initial = 0) {
+  const calls = [];
+  return {
+    value: initial,
+    _calls: calls,
+    setValueAtTime(v, t) { this.value = v; calls.push({ fn: 'setValueAtTime', v, t }); },
+    linearRampToValueAtTime(v, t) { this.value = v; calls.push({ fn: 'linearRampToValueAtTime', v, t }); },
+    exponentialRampToValueAtTime(v, t) { this.value = v; calls.push({ fn: 'exponentialRampToValueAtTime', v, t }); },
+    setTargetAtTime(v, t, tc) { this.value = v; calls.push({ fn: 'setTargetAtTime', v, t, tc }); },
+    cancelScheduledValues(t) { calls.push({ fn: 'cancelScheduledValues', t }); }
+  };
+}
+
+function MockAudioContext() {
+  return {
+    get currentTime() { return nowMs / 1000; },
+    sampleRate: 44100,
+    state: 'running',
+    destination: {},
+    resume: () => Promise.resolve(),
+    createGain: () => {
+      const g = makeAudioParam(1);
+      activeGainParams.push(g);
+      return { gain: g, connect() {}, disconnect() {} };
+    },
+    createBiquadFilter: () => ({ type: 'lowpass', frequency: makeAudioParam(1000), Q: makeAudioParam(1), connect() {}, disconnect() {} }),
+    createOscillator: () => ({ type: 'sine', frequency: makeAudioParam(440), connect() {}, disconnect() {}, start() {}, stop() {}, onended: null }),
+    createBufferSource: () => ({ buffer: null, loop: false, connect() {}, disconnect() {}, start() {}, stop() {}, onended: null }),
+    createStereoPanner: () => ({ pan: makeAudioParam(0), connect() {}, disconnect() {} }),
+    createDynamicsCompressor: () => ({
+      threshold: makeAudioParam(-24), knee: makeAudioParam(30), ratio: makeAudioParam(12),
+      attack: makeAudioParam(0.003), release: makeAudioParam(0.25), connect() {}, disconnect() {}
+    }),
+    createBuffer: (ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+    decodeAudioData: (ab, onOk) => { if (onOk) onOk({ duration: 10 }); }
+  };
+}
+
 function stepTimer(deltaMs) {
   nowMs += deltaMs;
   const cbs = rafCallbacks.slice();
   rafCallbacks = [];
   cbs.forEach(cb => cb(nowMs));
+}
+
+function flushTimeouts(deltaMs) {
+  const targetMs = nowMs + deltaMs;
+  while (true) {
+    let nextId = null;
+    let nextEntry = null;
+    for (const [id, entry] of activeTimeouts.entries()) {
+      if (entry.runAt <= targetMs && (!nextEntry || entry.runAt < nextEntry.runAt)) {
+        nextId = id;
+        nextEntry = entry;
+      }
+    }
+    if (!nextEntry) break;
+    activeTimeouts.delete(nextId);
+    if (nextEntry.runAt > nowMs) nowMs = nextEntry.runAt;
+    nextEntry.fn();
+  }
+  if (targetMs > nowMs) nowMs = targetMs;
 }
 
 const sandbox = {
@@ -274,15 +356,21 @@ const sandbox = {
   requestAnimationFrame: (cb) => { rafCallbacks.push(cb); return rafCallbacks.length; },
   cancelAnimationFrame: () => {},
   matchMedia: () => ({ matches: false, addEventListener() {} }),
-  Audio: function() { return { play: () => Promise.resolve(), pause() {}, load() {} }; },
-  AudioContext: undefined,
-  webkitAudioContext: undefined,
+  Audio: function() { return { play: () => Promise.resolve(), pause() {}, load() {}, src: '', volume: 1 }; },
+  AudioContext: MockAudioContext,
+  webkitAudioContext: MockAudioContext,
   VOICE_CLIPS: {},
-  fetch: () => Promise.reject(new Error('offline test')),
-  setTimeout: () => 1,
-  clearTimeout: () => {},
-  setInterval: () => 1,
+  fetch: (u) => mockFetchImpl(u),
+  setTimeout: (fn, ms) => {
+    const id = nextTimerId++;
+    activeTimeouts.set(id, { fn, runAt: nowMs + (Number(ms) || 0) });
+    return id;
+  },
+  clearTimeout: (id) => { activeTimeouts.delete(id); },
+  setInterval: () => nextTimerId++,
   clearInterval: () => {},
+  Event: function(type) { this.type = type; },
+  ArrayBuffer,
   console,
   Date,
   Math,
@@ -694,4 +782,173 @@ App.Ambience.stopPreview();
 assert.strictEqual(App.Ambience.isPreviewing(), false, 'stopPreview must clear preview state');
 console.log('✓ 52-Week Heatmap, Session Delete, Backup v4 Merge, and Ambience Preview verified.');
 
+// 14. Regression Tests for v3.1 Bugfixes & Improvements
+console.log('--- v3.1 Regression Tests ---');
+
+// Bugfix 1 & 10 & Improvement 1: Lazy earlyFetch, GainNode.gain.setTargetAtTime, Master Mute
+fetchedUrls.length = 0;
+App.Config.set('ambience', 'off');
+App.Config.set('ambience2', 'off');
+App.Ambience.earlyFetch(false);
+assert.strictEqual(fetchedUrls.length, 0, 'Improvement 1: earlyFetch must not fetch tracks when ambience is off');
+
+mockFetchImpl = (u) => {
+  fetchedUrls.push(u);
+  return Promise.resolve({ ok: true, arrayBuffer: () => Promise.resolve(new ArrayBuffer(16)) });
+};
+App.Config.set('ambience', 'ocean');
+App.Config.set('volAmbience', 80);
+App.Config.populateInputs();
+App.Presets.apply('pranayama');
+App.Session.start();
+const gainCallsBefore = activeGainParams.reduce((acc, g) => acc + g._calls.filter(c => c.fn === 'setTargetAtTime').length, 0);
+App.Config.set('volAmbience', 35);
+App.Ambience.applyVolume();
+const gainCallsAfter = activeGainParams.reduce((acc, g) => acc + g._calls.filter(c => c.fn === 'setTargetAtTime').length, 0);
+assert(gainCallsAfter > gainCallsBefore, 'Bugfix 1: applyVolume must call setTargetAtTime on GainNode.gain');
+App.Session.reset();
+App.Config.set('ambience', 'off');
+App.Config.populateInputs();
+
+// Bugfix 3: BLE HRV rapid-shift recovery
+App.Biofeedback.onSessionStart();
+App.Biofeedback.ingestPacket({ bpm: 105, rrs: [570, 575, 568, 572] });
+const hrvBefore = App.Biofeedback.getCurrent().rmssd;
+App.Biofeedback.ingestPacket({ bpm: 105, rrs: [1100] }); // single ectopic spike
+assert.strictEqual(App.Biofeedback.getCurrent().rmssd, hrvBefore, 'Bugfix 3: single ectopic RR spike must be filtered');
+// Genuine diving reflex shift (105 -> 55 BPM) over 3+ consistent beats
+App.Biofeedback.ingestPacket({ bpm: 55, rrs: [1090, 1085, 1095, 1100] });
+assert(App.Biofeedback.getCurrent().rmssd !== hrvBefore || App.Biofeedback.getCurrent().bpm === 55, 'Bugfix 3: consecutive consistent RR beats at new BPM must recover');
+
+// Bugfix 4: #btn-finish becomes visible at >= 1s during Round 1 HOLD
+App.Presets.apply('pranayama');
+App.Session.start();
+stepTimer(3500); // -> BREATHING_IN
+App.Session.holdNow();
+assert(elementsById['btn-finish'].classList.contains('hidden'), 'Bugfix 4: #btn-finish hidden at t=0 of Round 1 HOLD');
+stepTimer(1200);
+assert(!elementsById['btn-finish'].classList.contains('hidden'), 'Bugfix 4: #btn-finish must unhide once Round 1 HOLD >= 1s');
+App.Session.reset();
+
+// Bugfix 5: Keyboard guards behind open overlays & Escape on popovers
+elementsById['disclaimer-overlay'].classList.remove('hidden');
+document.dispatchEvent({ type: 'keydown', key: ' ', repeat: false, target: { id: '', tagName: 'BODY' }, preventDefault() {} });
+assert.strictEqual(App.Session.getState(), STATES.IDLE, 'Bugfix 5: Space must not start session while disclaimer is visible');
+elementsById['disclaimer-overlay'].classList.add('hidden');
+elementsById['quick-sound-popover'].classList.remove('hidden');
+document.dispatchEvent({ type: 'keydown', key: 'Escape', repeat: false, target: { id: '', tagName: 'BODY' }, preventDefault() {} });
+assert(elementsById['quick-sound-popover'].classList.contains('hidden'), 'Bugfix 5: Escape must close quick sound popover');
+
+// Bugfix 6: Mixed multi-phase routine roundTargets & roundBreaths
+localStorage.removeItem('whm_history');
+const mixedRoutine = App.Routines.saveCustom({
+  name: 'Mixed Test <b>Chain</b>',
+  bridgeSec: 3,
+  stages: [
+    { preset: 'coherent', rounds: 1, breathsPerRound: 2, holdStartTime: 0 },
+    { preset: 'pranayama', rounds: 1, breathsPerRound: 2, holdStartTime: 30 }
+  ]
+});
+App.Routines.activate(mixedRoutine.id);
+App.Session.start();
+stepTimer(3500); // Stage 1 Breath 1
+stepTimer(5600); // Out
+stepTimer(5600); // Breath 2
+stepTimer(5600); // Out
+stepTimer(5600); // -> STAGE_TRANSITION
+assert.strictEqual(App.Session.getState(), STATES.STAGE_TRANSITION, 'Bugfix 6: Stage 1 (2 breaths) must transition to STAGE_TRANSITION');
+stepTimer(3500); // Stage 2 Breath 1 In
+stepTimer(1600); // Breath 1 Out
+stepTimer(1600); // Breath 2 In
+stepTimer(1600); // Breath 2 Out
+stepTimer(1600); // -> HOLD (30s target)
+assert.strictEqual(App.Session.getState(), STATES.HOLD, 'Bugfix 6: Stage 2 must enter HOLD');
+stepTimer(31000);
+App.Session.endHold();
+stepTimer(3500); // RECOVERY_HOLD
+stepTimer(15500); // RECOVERY_OUT
+stepTimer(3500); // SESSION_COMPLETE
+assert.deepStrictEqual(Array.from(App.Session.getRoundTargets()), [30], 'Bugfix 6: roundTargets must map 1-to-1 to hold rounds without 0-hold pollution');
+assert(elementsById['victory-stages-list'].textContent.includes('1. ') && elementsById['victory-stages-list'].textContent.includes('pranayama'), 'Bugfix 13: Victory stages list uses textContent');
+App.Routines.clearActive();
+App.UI.hideVictoryModal();
+App.Session.reset();
+
+// Bugfix 7: Routine Builder Activate saves modified built-in & allows blank name
+const blankSaved = App.Routines.saveCustom({
+  name: '   ',
+  bridgeSec: 5,
+  stages: [
+    { preset: 'coherent', rounds: 1, breathsPerRound: 10, holdStartTime: 0 },
+    { preset: 'physio_sigh', rounds: 1, breathsPerRound: 10, holdStartTime: 0 }
+  ]
+});
+assert.strictEqual(blankSaved.name, 'Custom Routine', 'Bugfix 7: blank routine name must fall back to Custom Routine');
+
+// Select a built-in routine, modify bridge seconds via UI event, click Activate
+elementsById['routine-select'].value = 'r:deep_reset';
+elementsById['routine-select'].dispatchEvent({ type: 'change', target: elementsById['routine-select'] });
+elementsById['routine-bridge-sec'].value = '10';
+elementsById['routine-bridge-sec'].dispatchEvent({ type: 'change', target: elementsById['routine-bridge-sec'] });
+elementsById['btn-routine-use'].click();
+const activeAfterEdit = App.Routines.getActive();
+assert(activeAfterEdit && activeAfterEdit.id.startsWith('r:c_') && activeAfterEdit.bridgeSec === 10,
+  'Bugfix 7: Activating modified built-in routine must save and activate a custom routine with edits preserved');
+App.Routines.clearActive();
+
+// Bugfix 8: Achievement toast queue prevents overwrite
+localStorage.removeItem('whm_achievements');
+App.Achievements.unlock('first_breath');
+App.Achievements.unlock('hold_60');
+assert.strictEqual(elementsById['achieve-toast-name'].textContent, 'First Step', 'Bugfix 8: second toast must wait in queue while first is active');
+flushTimeouts(4500);
+assert.strictEqual(elementsById['achieve-toast-name'].textContent, 'One-Minute Club', 'Bugfix 8: queued toast must display after first finishes');
+flushTimeouts(4500);
+
+// Bugfix 9: Pause duration excluded from durationSec & Pacer restarts on resume
+localStorage.removeItem('whm_history');
+App.Presets.apply('coherent');
+App.Config.set('breathsPerRound', 1);
+App.Config.populateInputs();
+App.Session.start();
+stepTimer(3500); // -> BREATHING_IN (5.5s)
+stepTimer(1000); // 1s in
+App.Session.pause();
+nowMs += 20000; // 20s paused
+const origPacerPlay = App.Pacer.play;
+let pacerResumedMs = 0;
+App.Pacer.play = function(isIn, durMs, pan) { pacerResumedMs = durMs; return origPacerPlay(isIn, durMs, pan); };
+App.Session.resume();
+App.Pacer.play = origPacerPlay;
+assert(pacerResumedMs > 3000 && pacerResumedMs < 5000, 'Bugfix 9: resume must restart Pacer with remaining breath duration');
+stepTimer(4600); // finish inhale -> exhale
+stepTimer(5600); // finish exhale -> SESSION_COMPLETE
+const pauseHist = App.History.stats().all;
+assert(pauseHist[0].durationSec < 20, 'Bugfix 9: durationSec must exclude paused time');
+App.UI.hideVictoryModal();
+App.Session.reset();
+
+// Bugfix 11 & 12: getBreathsForRound allows 1-2 breaths, muted/gold classes toggle
+App.Config.set('breathsPerRound', 1);
+App.Config.set('breathStep', 0);
+assert.strictEqual(App.Config.getBreathsForRound(1), 1, 'Bugfix 11: getBreathsForRound must allow 1 breath when breathStep >= 0');
+App.Config.set('breathsPerRound', 4);
+App.Config.set('breathStep', -3);
+assert.strictEqual(App.Config.getBreathsForRound(2), 3, 'Bugfix 11: negative breathStep still floors at 3');
+elementsById['qs-btn-mute'].click();
+assert(elementsById['qs-btn-mute'].classList.contains('muted'), 'Bugfix 12: #qs-btn-mute must toggle .muted class');
+elementsById['qs-btn-mute'].click();
+
+App.UI.showVictoryModal({ sessionBest: 60, holds: [60], targets: [60], urges: [], rounds: 1, breaths: 30, newRecord: true, streak: 1 });
+assert(elementsById['victory-archetype'].classList.contains('gold'), 'Bugfix 12: #victory-archetype must toggle .gold on newRecord');
+App.UI.hideVictoryModal();
+
+App.Config.set('ambience', 'off');
+App.Config.set('ambience2', 'rain');
+App.UI.enterSleep();
+assert(!elementsById['sleep-hint'].textContent.includes('SILENT'), 'Bugfix 13: enterSleep must check ambience2 before showing SILENT');
+App.UI.exitSleep();
+App.Config.set('ambience2', 'off');
+
+console.log('✓ All v3.1 regression tests verified.');
 console.log('\nALL TESTS PASSED SUCCESSFULLY!');

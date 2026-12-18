@@ -2,14 +2,14 @@
 
 **Version:** 3.0
 **Date:** 2026-11-25
-**Type:** Single-file Progressive Web Application (HTML + embedded CSS + JavaScript + Service Worker)
+**Type:** Zero-build Progressive Web Application (`index.html` + `styles.css` + `app.js` + `sw.js`)
 **Dependencies:** Local `three.module.min.js` (3D liquid-metal sphere) & `docs/voice/voice_data.js` (20 offline neural TTS clips); zero external network runtime dependencies.
 
 ---
 
 ## 1. Overview
 
-The application uses a state-machine-driven architecture contained in a single `index.html` file organized into IIFE modules on a global `App` namespace, backed by an offline-first Service Worker (`sw.js` — `pranayama-v30`).
+The application uses a state-machine-driven architecture split cleanly across `index.html` (markup), `styles.css` (theme/palette CSS), and `app.js` (IIFE modules on a global `App` namespace), backed by an offline-first Service Worker (`sw.js` — `pranayama-v31`).
 
 ```
 +-----------------------------------------------------------------------------+

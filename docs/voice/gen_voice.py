@@ -58,6 +58,6 @@ async def main():
     js = "var VOICE_CLIPS = " + json.dumps(data, indent=0) + ";\n"
     with open(os.path.join(OUT_DIR, "voice_data.js"), "w") as f:
         f.write(js)
-    print("wrote voice_data.js")
+    print("wrote voice_data.js (run compress_voice.py to trim silence and re-encode to 32kbps mono MP3)")
 
 asyncio.run(main())

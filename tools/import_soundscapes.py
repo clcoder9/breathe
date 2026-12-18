@@ -115,7 +115,7 @@ def process_audio(input_file: Path, output_file: Path, is_raw_field: bool = Fals
     try:
         res = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         if res.returncode != 0:
-            print(f"  [ERROR] FFmpeg failed on {input_file.name}: {res.stderr[:250]}")
+            print(f"  [ERROR] FFmpeg failed on {input_file.name}: {res.stderr[-400:]}")
             if temp_out.exists():
                 temp_out.unlink()
             return False

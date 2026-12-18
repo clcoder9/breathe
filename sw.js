@@ -1,7 +1,9 @@
-var CACHE_NAME = 'pranayama-v30';
+var CACHE_NAME = 'pranayama-v31';
 var ASSETS = [
   './',
   './index.html',
+  './styles.css',
+  './app.js',
   './manifest.json',
   './three.module.min.js',
   './docs/voice/voice_data.js',
@@ -35,18 +37,34 @@ self.addEventListener('activate', function(event) {
 function buildRangeResponse(rangeHeader, fullResponse) {
   return fullResponse.arrayBuffer().then(function(ab) {
     var total = ab.byteLength;
-    var m = /^bytes=(\d+)-(\d+)?$/i.exec(rangeHeader || '');
-    if (!m) {
+    if (total === 0) {
+      return new Response(ab, { status: 200, statusText: 'OK', headers: fullResponse.headers });
+    }
+    var m = /^bytes=(\d*)-(\d*)$/i.exec(rangeHeader || '');
+    if (!m || (!m[1] && !m[2])) {
       return new Response(ab, {
         status: 200,
         statusText: 'OK',
         headers: fullResponse.headers
       });
     }
-    var start = parseInt(m[1], 10);
-    var end = m[2] ? parseInt(m[2], 10) : total - 1;
-    if (isNaN(start) || start >= total) start = 0;
-    if (isNaN(end) || end >= total) end = total - 1;
+    var start, end;
+    if (!m[1] && m[2]) {
+      var suffixLen = parseInt(m[2], 10);
+      start = Math.max(0, total - suffixLen);
+      end = total - 1;
+    } else {
+      start = parseInt(m[1], 10);
+      end = m[2] ? parseInt(m[2], 10) : total - 1;
+    }
+    if (isNaN(start) || start >= total || start < 0 || isNaN(end) || end < start) {
+      return new Response(null, {
+        status: 416,
+        statusText: 'Range Not Satisfiable',
+        headers: { 'Content-Range': 'bytes */' + total }
+      });
+    }
+    if (end >= total) end = total - 1;
     var sliced = ab.slice(start, end + 1);
     var headers = new Headers(fullResponse.headers);
     headers.delete('Content-Encoding');
@@ -65,28 +83,16 @@ self.addEventListener('fetch', function(event) {
   var req = event.request;
   if (req.method !== 'GET') return;
   var url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
 
   /* Stale-While-Revalidate for navigation & HTML: instant load + background update */
   if (req.mode === 'navigate' || url.pathname.endsWith('index.html') || url.pathname.endsWith('/')) {
     event.respondWith(
       caches.open(CACHE_NAME).then(function(cache) {
-        return cache.match(req, { ignoreSearch: true }).then(function(cachedResponse) {
-          if (!cachedResponse) {
-            return cache.match('./index.html').then(function(fallbackCached) {
-              var fetchPromise = fetch(req).then(function(networkResponse) {
-                if (networkResponse && networkResponse.status === 200) {
-                  cache.put(req, networkResponse.clone());
-                }
-                return networkResponse;
-              }).catch(function() {
-                return fallbackCached;
-              });
-              return fallbackCached || fetchPromise;
-            });
-          }
+        return cache.match('./index.html').then(function(cachedResponse) {
           var fetchPromise = fetch(req).then(function(networkResponse) {
             if (networkResponse && networkResponse.status === 200) {
-              cache.put(req, networkResponse.clone());
+              cache.put('./index.html', networkResponse.clone());
             }
             return networkResponse;
           }).catch(function() {
