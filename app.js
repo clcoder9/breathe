@@ -10,6 +10,7 @@ var STATES = {
   RECOVERY_OUT:'RECOVERY_OUT', ROUND_COMPLETE:'ROUND_COMPLETE',
   STAGE_TRANSITION:'STAGE_TRANSITION',
   SESSION_COMPLETE:'SESSION_COMPLETE', PAUSED:'PAUSED', SLEEPING:'SLEEPING',
+  FOCUSING:'FOCUSING',
   BOLT_PREP:'BOLT_PREP', BOLT_HOLD:'BOLT_HOLD'
 };
 var COLORS = {
@@ -19,6 +20,7 @@ var COLORS = {
   HOLD:'#F59E0B', RECOVERY_IN:'#A78BFA', RECOVERY_HOLD:'#A78BFA',
   RECOVERY_OUT:'#A78BFA', ROUND_COMPLETE:'#34D399', STAGE_TRANSITION:'#A78BFA',
   SESSION_COMPLETE:'#34D399', PAUSED:'#F472B6', SLEEPING:'#475569',
+  FOCUSING:'#22D3EE',
   BOLT_PREP:'#22D3EE', BOLT_HOLD:'#F59E0B'
 };
 var GET_READY_DUR = 3;
@@ -133,7 +135,9 @@ App.Config = (function() {
     voiceMode:'smart', vibration:'on', ambience:'off', ambience2:'off',
     volVoice:90, volCues:70, volAmbience:50, volAmbience2:50,
     pacer:'on', fullscreen:'off', material:'chrome', palette:'ocean', autoDim:'on',
-    sleepMode:'off', nightOled:'off', flowMode:'off', masterMute:'off'
+    sleepMode:'off', nightOled:'off', flowMode:'off', masterMute:'off',
+    guideStyle:'orb', lowStim:'off', groundingCues:'off', timeTimer:'on',
+    bilateralAudio:'off', focusPulse:'off', momentumMode:'grace', weeklyGoal:4
   };
   var ranges = {
     breathsPerRound:{min:1,max:500}, breathStep:{min:-15,max:20},
@@ -143,7 +147,7 @@ App.Config = (function() {
     pauseAfterInhale:{min:0,max:30}, pauseAfterExhale:{min:0,max:30},
     recoveryHold:{min:5,max:60},
     volVoice:{min:0,max:100}, volCues:{min:0,max:100}, volAmbience:{min:0,max:100},
-    volAmbience2:{min:0,max:100}
+    volAmbience2:{min:0,max:100}, weeklyGoal:{min:1,max:7}
   };
   var LEGACY_AMBIENCE_MAP = {
     wimhof: 'pranayama',
@@ -154,12 +158,12 @@ App.Config = (function() {
   };
   var allowed = {
     voiceMode:['smart','every','phases','off'],
-    vibration:['on','off'],
+    vibration:['on','pocket','off'],
     ramp:['off','speedup','slowdown'],
     holdMode:['fixed','adaptive'],
     breathStyle:['standard','doubleInhale','alternateNostril','kapalabhati','bhramari'],
-    ambience:['off','pranayama','bowls','theta','harmonic','delta','ocean','rain','stream','forest','fire','wind'],
-    ambience2:['off','ocean','rain','stream','forest','fire','wind','bowls','theta','harmonic','delta'],
+    ambience:['off','brown','pink','green','pranayama','bowls','theta','harmonic','delta','ocean','rain','stream','forest','fire','wind'],
+    ambience2:['off','brown','pink','green','ocean','rain','stream','forest','fire','wind','bowls','theta','harmonic','delta'],
     pacer:['on','off'],
     fullscreen:['on','off'],
     material:['chrome','gold','lava','aurora'],
@@ -168,7 +172,14 @@ App.Config = (function() {
     sleepMode:['off','on'],
     nightOled:['off','on'],
     flowMode:['on','off'],
-    masterMute:['off','on']
+    masterMute:['off','on'],
+    guideStyle:['orb','box','triangle','infinity','minimal'],
+    lowStim:['off','on'],
+    groundingCues:['off','somatic','sensory54321'],
+    timeTimer:['on','off'],
+    bilateralAudio:['off','gentle','focus'],
+    focusPulse:['off','alpha','beta'],
+    momentumMode:['grace','weekly','classic','hidden']
   };
   var v = {};
   Object.keys(defaults).forEach(function(k) { v[k] = defaults[k]; });
@@ -209,11 +220,15 @@ App.Config = (function() {
     volVoice:'cfg-vol-voice', volCues:'cfg-vol-cues', volAmbience:'cfg-vol-amb',
     volAmbience2:'cfg-vol-amb2',
     pacer:'cfg-pacer', fullscreen:'cfg-fullscreen', material:'cfg-material', palette:'cfg-palette',
-    autoDim:'cfg-autodim', sleepMode:'cfg-sleep', nightOled:'cfg-night-oled', flowMode:'cfg-flow'
+    autoDim:'cfg-autodim', sleepMode:'cfg-sleep', nightOled:'cfg-night-oled', flowMode:'cfg-flow',
+    guideStyle:'cfg-guide-style', lowStim:'cfg-low-stim', groundingCues:'cfg-grounding',
+    timeTimer:'cfg-time-timer', bilateralAudio:'cfg-bilateral', focusPulse:'cfg-focus-pulse',
+    momentumMode:'cfg-momentum-mode', weeklyGoal:'cfg-weekly-goal'
   };
   /* settings the user may adjust while a session is running */
   var LIVE_KEYS = ['voiceMode','vibration','ambience','ambience2','volVoice','volCues',
-                   'volAmbience','volAmbience2','pacer','material','palette','autoDim','sleepMode','nightOled','flowMode','masterMute'];
+                   'volAmbience','volAmbience2','pacer','material','palette','autoDim','sleepMode','nightOled','flowMode','masterMute',
+                   'guideStyle','lowStim','groundingCues','timeTimer','bilateralAudio','focusPulse','momentumMode','weeklyGoal'];
   function updateAdaptiveUI() {
     var isAd = v.holdMode === 'adaptive';
     var cStart = document.getElementById('card-hold-start');
@@ -310,10 +325,35 @@ App.Config = (function() {
     return total;
   }
 
+  function applyTimeBudget(targetSec) {
+    var sec = Math.max(30, Number(targetSec) || 120);
+    var rCount = Math.max(1, v.rounds || 1);
+    var cycle = Math.max(0.6, (v.inhaleDuration || 1.5) + (v.pauseAfterInhale || 0) + (v.exhaleDuration || 1.5) + (v.pauseAfterExhale || 0));
+    var hasHolds = (v.holdMode === 'adaptive') || (v.holdStartTime > 0) || (v.holdIncrement > 0);
+    var computed;
+    if(!hasHolds) {
+      var avail = Math.max(cycle * 3, sec - GET_READY_DUR - (rCount - 1) * ROUND_SUMMARY_DUR);
+      computed = Math.max(3, Math.min(500, Math.round((avail / rCount) / cycle)));
+    } else {
+      var perRoundBudget = Math.max(10, (sec - GET_READY_DUR - (rCount - 1) * ROUND_SUMMARY_DUR) / rCount);
+      var avgHold = 0;
+      for(var r = 1; r <= rCount; r++) avgHold += getHoldTarget(r);
+      avgHold /= rCount;
+      var holdOverhead = avgHold + 2 * RECOVERY_BREATH_DUR + (v.recoveryHold || 15);
+      var breathSec = Math.max(cycle * 5, perRoundBudget - holdOverhead);
+      computed = Math.max(5, Math.min(500, Math.round(breathSec / cycle)));
+    }
+    v.breathsPerRound = computed;
+    populateInputs();
+    save();
+    return computed;
+  }
+
   return { load:load, save:save, readFromInputs:readFromInputs, populateInputs:populateInputs,
            setInputsDisabled:setInputsDisabled, getHoldTarget:getHoldTarget,
            getBreathsForRound:getBreathsForRound, updateAdaptiveUI:updateAdaptiveUI,
            getRampFactor:getRampFactor, estimateSeconds:estimateSeconds,
+           applyTimeBudget:applyTimeBudget,
            get:function(k){ return v[k]; },
            set:function(k, val){ v[k]=clamp(k,val); } };
 })();
@@ -438,6 +478,30 @@ App.Presets = (function() {
     apnea_o2: {
       breathsPerRound:25, breathStep:0, holdStartTime:60, holdIncrement:20,
       rounds:4, inhaleDuration:2, exhaleDuration:2.5,
+      pauseAfterInhale:0, pauseAfterExhale:0,
+      recoveryHold:15, ramp:'off', holdMode:'fixed', breathStyle:'standard'
+    },
+    adhd_sos: {
+      breathsPerRound:8, breathStep:0, holdStartTime:0, holdIncrement:0,
+      rounds:1, inhaleDuration:3.5, exhaleDuration:6.5,
+      pauseAfterInhale:0, pauseAfterExhale:1,
+      recoveryHold:15, ramp:'off', holdMode:'fixed', breathStyle:'doubleInhale'
+    },
+    adhd_micro_box: {
+      breathsPerRound:8, breathStep:0, holdStartTime:0, holdIncrement:0,
+      rounds:1, inhaleDuration:4, exhaleDuration:4,
+      pauseAfterInhale:4, pauseAfterExhale:4,
+      recoveryHold:15, ramp:'off', holdMode:'fixed', breathStyle:'standard'
+    },
+    adhd_fog_lift: {
+      breathsPerRound:24, breathStep:0, holdStartTime:0, holdIncrement:0,
+      rounds:1, inhaleDuration:1.5, exhaleDuration:1.5,
+      pauseAfterInhale:0, pauseAfterExhale:0,
+      recoveryHold:15, ramp:'speedup', holdMode:'fixed', breathStyle:'standard'
+    },
+    adhd_just_five: {
+      breathsPerRound:5, breathStep:0, holdStartTime:0, holdIncrement:0,
+      rounds:1, inhaleDuration:4, exhaleDuration:6,
       pauseAfterInhale:0, pauseAfterExhale:0,
       recoveryHold:15, ramp:'off', holdMode:'fixed', breathStyle:'standard'
     }
@@ -572,7 +636,9 @@ App.Presets = (function() {
     pranayama:'Pranayama', energize:'Quick Energize', box:'Box Breathing', fourSevenEight:'4-7-8 Relaxing',
     a52:'A52 Cadence', coherent:'Coherent Breathing', physio_sigh:'Physiological Sigh',
     nadi_shodhana:'Nadi Shodhana', kapalabhati:'Kapalabhati', bhramari:'Bhramari Humming',
-    sleep_winddown:'Sleep Wind-Down', apnea_co2:'CO2 Tolerance Table', apnea_o2:'O2 Endurance Table'
+    sleep_winddown:'Sleep Wind-Down', apnea_co2:'CO2 Tolerance Table', apnea_o2:'O2 Endurance Table',
+    adhd_sos:'90s SOS Sigh Brake', adhd_micro_box:'2m Micro-Box Focus',
+    adhd_fog_lift:'Brain-Fog Ignition', adhd_just_five:'Just 5 Breaths'
   };
 
   function getLabelFor(id) {
@@ -842,6 +908,36 @@ App.Routines = (function() {
         { preset: 'nadi_shodhana',  rounds: 1, breathsPerRound: 12, holdStartTime: 0 },
         { preset: 'bhramari',       rounds: 1, breathsPerRound: 10, holdStartTime: 0 },
         { preset: 'sleep_winddown', rounds: 1, breathsPerRound: 15, holdStartTime: 0 }
+      ]
+    },
+    'r:adhd_ignition': {
+      id: 'r:adhd_ignition',
+      name: 'Task Ignition (2m)',
+      bridgeSec: 3,
+      builtin: true,
+      stages: [
+        { preset: 'adhd_fog_lift',  rounds: 1, breathsPerRound: 18, holdStartTime: 0 },
+        { preset: 'adhd_micro_box', rounds: 1, breathsPerRound: 4,  holdStartTime: 0 }
+      ]
+    },
+    'r:adhd_rumination': {
+      id: 'r:adhd_rumination',
+      name: 'Rumination Breaker (2m)',
+      bridgeSec: 3,
+      builtin: true,
+      stages: [
+        { preset: 'bhramari', rounds: 1, breathsPerRound: 6, holdStartTime: 0 },
+        { preset: 'coherent', rounds: 1, breathsPerRound: 6, holdStartTime: 0 }
+      ]
+    },
+    'r:adhd_task_switch': {
+      id: 'r:adhd_task_switch',
+      name: 'Task-Switch Reset (2m)',
+      bridgeSec: 3,
+      builtin: true,
+      stages: [
+        { preset: 'adhd_sos', rounds: 1, breathsPerRound: 4, holdStartTime: 0 },
+        { preset: 'coherent', rounds: 1, breathsPerRound: 8, holdStartTime: 0 }
       ]
     }
   };
@@ -1280,6 +1376,19 @@ App.Theme = (function() {
     try { localStorage.setItem(SK, next); } catch(e) {}
   }
 
+  function applyLowStim(val) {
+    var on = (val === 'on');
+    if(on) {
+      document.documentElement.setAttribute('data-low-stim', 'on');
+    } else {
+      document.documentElement.removeAttribute('data-low-stim');
+    }
+    if(App.Liquid && App.Liquid.setLowStim) {
+      var gStyle = App.Config ? App.Config.get('guideStyle') : 'orb';
+      App.Liquid.setLowStim(on || gStyle === 'minimal');
+    }
+  }
+
   function init() {
     btn = document.getElementById('theme-toggle');
     // Read stored or system preference (already applied in <head> for flash prevention)
@@ -1292,6 +1401,7 @@ App.Theme = (function() {
     }
     base = current;
     applyPalette(App.Config ? App.Config.get('palette') : 'ocean', true);
+    applyLowStim(App.Config ? App.Config.get('lowStim') : 'off');
     apply(current);
     if(window.matchMedia) {
       var mq = window.matchMedia('(prefers-color-scheme: light)');
@@ -1315,6 +1425,7 @@ App.Theme = (function() {
   }
 
   return { init: init, toggle: toggle, apply: apply, applyPalette: applyPalette,
+           applyLowStim: applyLowStim,
            get: function() { return current; }, getPalette: function() { return currentPalette; },
            autoCheck: autoCheck };
 })();
@@ -1633,18 +1744,26 @@ App.Voice = (function() {
 
 /* ======== App.Haptics ======== */
 App.Haptics = (function() {
+  function mode() {
+    return App.Config ? App.Config.get('vibration') : 'off';
+  }
   function buzz(pattern) {
-    if(App.Config.get('vibration') !== 'on') return;
+    var m = mode();
+    if(m !== 'on' && m !== 'pocket') return;
     if(!navigator.vibrate) return;
     try { navigator.vibrate(pattern); } catch(e) {}
   }
   return {
-    tick:      function() { buzz(15); },
-    inhale:    function() { buzz(35); },
-    exhale:    function() { buzz([12,30,12]); },
-    holdStart: function() { buzz([80,60,80]); },
-    holdEnd:   function() { buzz([60,50,60,50,60]); },
-    complete:  function() { buzz([100,80,100,80,220]); }
+    tick:       function() { buzz(15); },
+    inhale:     function() { buzz(mode() === 'pocket' ? [20,45,30,45,45] : 35); },
+    exhale:     function() { buzz(mode() === 'pocket' ? [45,45,25,45,15] : [12,30,12]); },
+    pause:      function() { buzz(mode() === 'pocket' ? [18,35,18] : 15); },
+    sip:        function() { buzz(mode() === 'pocket' ? [15,25,30] : 18); },
+    halfway:    function() { buzz(mode() === 'pocket' ? [25,60,25] : 22); },
+    focusNudge: function() { buzz([20,50,35,70,50]); },
+    holdStart:  function() { buzz([80,60,80]); },
+    holdEnd:    function() { buzz([60,50,60,50,60]); },
+    complete:   function() { buzz([100,80,100,80,220]); }
   };
 })();
 
@@ -1675,10 +1794,13 @@ App.Ambience = (function() {
     harmonic: './music/harmonic-pad.mp3',
     delta:    './music/velvet-noise.mp3'
   };
+  var PROCEDURAL_NOISE = { brown:true, pink:true, green:true };
   var natureBuffers = {};
   var loadingBuffers = {};
   var rawBuffers = {};
   var pendingNatureCallbacks = {};
+  var pulseNodes = null;
+  var bilateralNodes = null;
 
   function earlyFetch(forceWarm) {
     if(typeof App === 'undefined' || !App.Config) return;
@@ -1779,6 +1901,9 @@ App.Ambience = (function() {
   }
 
   var NATURE_PRESETS = {
+    brown:    { lp: 480,   q: 0.55, vol: 0.92, hp: 32 },
+    pink:     { lp: 4500,  q: 0.5,  vol: 0.78, hp: 28 },
+    green:    { lp: 1400,  q: 0.65, vol: 0.88, hp: 180 },
     ocean:    { lp: 16000, q: 0.5, vol: 1.0 },
     rain:     { lp: 16000, q: 0.5, vol: 1.0 },
     stream:   { lp: 16000, q: 0.5, vol: 1.0 },
@@ -1790,6 +1915,59 @@ App.Ambience = (function() {
     harmonic: { lp: 16000, q: 0.5, vol: 1.0 },
     delta:    { lp: 16000, q: 0.5, vol: 1.0 }
   };
+
+  function generateNoiseBuffer(c, type) {
+    if(natureBuffers[type]) return natureBuffers[type];
+    var sr = c.sampleRate || 44100;
+    var len = Math.floor(sr * 10);
+    var chCount = 2;
+    var buf = c.createBuffer(chCount, len, sr);
+    var xfade = Math.min(Math.floor(len * 0.02), Math.floor(sr * 0.2));
+    for(var ch = 0; ch < chCount; ch++) {
+      var data = buf.getChannelData ? buf.getChannelData(ch) : null;
+      if(!data) continue;
+      var last = 0, b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      var hpPrev = 0, lpPrev = 0;
+      for(var i = 0; i < len; i++) {
+        var white = Math.random() * 2 - 1;
+        var out = 0;
+        if(type === 'brown') {
+          last = (last + 0.02 * white) / 1.02;
+          out = last * 3.2;
+        } else {
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          var pinkVal = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.11;
+          b6 = white * 0.115926;
+          if(type === 'green') {
+            hpPrev = 0.975 * hpPrev + 0.025 * pinkVal;
+            var mid = pinkVal - hpPrev;
+            lpPrev = 0.82 * lpPrev + 0.18 * mid;
+            out = lpPrev * 1.9;
+          } else {
+            out = pinkVal;
+          }
+        }
+        data[i] = Math.max(-0.95, Math.min(0.95, out));
+      }
+      /* Seamless equal-power loop crossfade at boundaries */
+      for(var k = 0; k < xfade; k++) {
+        var p = k / xfade;
+        var gIn = Math.sin(p * Math.PI * 0.5);
+        var gOut = Math.cos(p * Math.PI * 0.5);
+        var tailIdx = len - xfade + k;
+        var blended = data[k] * gIn + data[tailIdx] * gOut;
+        data[k] = blended;
+        data[tailIdx] = data[tailIdx] * gIn + data[k] * gOut;
+      }
+    }
+    natureBuffers[type] = buf;
+    return buf;
+  }
 
   /* build one scene graph; local `master` is the scene's own mix gain */
   function buildScene(c, type, slot, isPreview) {
@@ -1806,6 +1984,16 @@ App.Ambience = (function() {
       filter.frequency.value = cfg.lp;
       filter.Q.value = cfg.q;
 
+      var entryNode = filter;
+      if(cfg.hp) {
+        var hpFilter = c.createBiquadFilter();
+        hpFilter.type = 'highpass';
+        hpFilter.frequency.value = cfg.hp;
+        hpFilter.Q.value = 0.5;
+        hpFilter.connect(filter);
+        entryNode = hpFilter;
+      }
+
       var sceneGain = c.createGain();
       filter.connect(sceneGain);
       sceneGain.connect(master);
@@ -1820,7 +2008,7 @@ App.Ambience = (function() {
           var src = c.createBufferSource();
           src.buffer = buf;
           src.loop = true;
-          src.connect(filter);
+          src.connect(entryNode);
           src.start();
           currentSource = src;
           extras.push(src);
@@ -1833,7 +2021,11 @@ App.Ambience = (function() {
         } catch(e) {}
       }
 
-      if(natureBuffers[type]) {
+      if(PROCEDURAL_NOISE[type]) {
+        var pBuf = generateNoiseBuffer(c, type);
+        sceneGain.gain.setValueAtTime(cfg.vol, c.currentTime);
+        startBuffer(pBuf, isPreview ? 0.08 : 0.25);
+      } else if(natureBuffers[type]) {
         sceneGain.gain.setValueAtTime(cfg.vol, c.currentTime);
         startBuffer(natureBuffers[type], 0.05);
       } else {
@@ -2053,12 +2245,64 @@ App.Ambience = (function() {
     };
   })();
 
+  function startPulse(c, pulseMode) {
+    stopPulse();
+    if(!c || !pulseMode || pulseMode === 'off') return;
+    try {
+      var freq = pulseMode === 'beta' ? 16 : 10;
+      var carrier = c.createOscillator();
+      carrier.type = 'sine';
+      carrier.frequency.value = 180;
+      var lp = c.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = 320;
+      var modGain = c.createGain();
+      modGain.gain.value = 0.6;
+      var lfo = c.createOscillator();
+      lfo.type = 'sine';
+      lfo.frequency.value = freq;
+      var lfoDepth = c.createGain();
+      lfoDepth.gain.value = 0.4;
+      var outGain = c.createGain();
+      var muted = App.Audio && App.Audio.isMasterMuted && App.Audio.isMasterMuted();
+      var cueVol = App.Config ? (App.Config.get('volCues') / 100) : 0.7;
+      outGain.gain.value = muted ? 0 : (0.045 * cueVol);
+      var dest = (App.Audio.getDestination && App.Audio.getDestination()) || c.destination;
+      lfo.connect(lfoDepth);
+      lfoDepth.connect(modGain.gain);
+      carrier.connect(lp);
+      lp.connect(modGain);
+      modGain.connect(outGain);
+      outGain.connect(dest);
+      carrier.start();
+      lfo.start();
+      pulseNodes = { carrier: carrier, lfo: lfo, outGain: outGain, lfoDepth: lfoDepth };
+    } catch(e) { pulseNodes = null; }
+  }
+
+  function stopPulse() {
+    if(!pulseNodes) return;
+    try { if(pulseNodes.carrier) pulseNodes.carrier.stop(); } catch(e) {}
+    try { if(pulseNodes.lfo) pulseNodes.lfo.stop(); } catch(e) {}
+    try { if(pulseNodes.outGain) pulseNodes.outGain.disconnect(); } catch(e) {}
+    pulseNodes = null;
+  }
+
+  function stopBilateral() {
+    if(!bilateralNodes) return;
+    try { if(bilateralNodes.lfo) bilateralNodes.lfo.stop(); } catch(e) {}
+    try { if(bilateralNodes.panner) bilateralNodes.panner.disconnect(); } catch(e) {}
+    bilateralNodes = null;
+  }
+
   function start() {
     var t1 = App.Config.get('ambience'), t2 = App.Config.get('ambience2');
-    var key = t1 + '|' + t2;
+    var pulseMode = App.Config.get('focusPulse') || 'off';
+    var bilatMode = App.Config.get('bilateralAudio') || 'off';
+    var key = t1 + '|' + t2 + '|' + pulseMode + '|' + bilatMode;
     if(running && key === runningKey) return;
     if(running) stop(true);
-    if(t1 === 'off' && t2 === 'off') return;
+    if(t1 === 'off' && t2 === 'off' && pulseMode === 'off') return;
 
     App.Audio.init();
     App.Audio.resume();
@@ -2074,29 +2318,49 @@ App.Ambience = (function() {
     runningKey = key;
 
     var c = App.Audio.getCtx();
-    if(c && (!hasMusic || t2 !== 'off')) {
+    if(c && ((!hasMusic && t1 !== 'off') || t2 !== 'off')) {
       try {
         master = c.createGain();
         master.gain.setValueAtTime(0.0001, c.currentTime);
         master.gain.linearRampToValueAtTime(MASTER, c.currentTime + 0.3);
         var dest = (App.Audio.getDestination && App.Audio.getDestination()) || c.destination;
-        master.connect(dest);
+        if(bilatMode === 'focus' && typeof c.createStereoPanner === 'function') {
+          var panner = c.createStereoPanner();
+          var bLfo = c.createOscillator();
+          bLfo.type = 'sine';
+          bLfo.frequency.value = 0.2;
+          var bDepth = c.createGain();
+          bDepth.gain.value = 0.45;
+          bLfo.connect(bDepth);
+          bDepth.connect(panner.pan);
+          master.connect(panner);
+          panner.connect(dest);
+          bLfo.start();
+          bilateralNodes = { panner: panner, lfo: bLfo, depth: bDepth };
+        } else {
+          master.connect(dest);
+        }
         scenes = [];
         if(!hasMusic && t1 !== 'off') scenes.push(buildScene(c, t1, 0, false));
         if(t2 !== 'off') scenes.push(buildScene(c, t2, 1, false));
         scenes.forEach(function(s) { s.gain.connect(master); });
       } catch(e) { scenes = []; master = null; running = false; runningKey = null; }
     }
+    if(c && pulseMode !== 'off') {
+      startPulse(c, pulseMode);
+    }
 
     if(hasMusic) {
       App.Scene.start(t2 !== 'off' ? t2 : 'stardust');
-    } else {
+    } else if(t1 !== 'off' || t2 !== 'off') {
       App.Scene.start(t1 !== 'off' ? t1 : t2);
     }
   }
 
   function stop(immediate) {
     App.Scene.stop();
+    stopPulse();
+    stopBilateral();
     if(music.isPlaying()) {
       if(immediate) music.stop();
       else music.fadeOutAndStop(3000);
@@ -2134,6 +2398,7 @@ App.Ambience = (function() {
   /* Subtle hold deepening: warm & soften high frequencies during retention holds,
      and smoothly open back to full transparency when active breathing resumes. */
   var CALM_F = {
+    brown: 320, pink: 2200, green: 900,
     ocean: 2800, rain: 3000, stream: 3000, forest: 3200, fire: 2800, wind: 2600,
     bowls: 2400, theta: 2200, harmonic: 2400, delta: 2000
   };
@@ -2168,6 +2433,10 @@ App.Ambience = (function() {
     if(music.isPlaying()) music.applyVolume();
     var c = App.Audio.getCtx();
     var muted = App.Audio && App.Audio.isMasterMuted && App.Audio.isMasterMuted();
+    if(c && pulseNodes && pulseNodes.outGain && pulseNodes.outGain.gain) {
+      var cueVol = App.Config ? (App.Config.get('volCues') / 100) : 0.7;
+      try { pulseNodes.outGain.gain.setTargetAtTime(muted ? 0 : (0.045 * cueVol), c.currentTime, 0.15); } catch(e) {}
+    }
     if(previewMusic) {
       previewMusic.volume = muted ? 0 : Math.max(0.5, App.Config.get('volAmbience') / 100);
     }
@@ -2215,10 +2484,12 @@ App.Ambience = (function() {
   /* start/stop/switch according to config + session state (called on setting change) */
   function sync() {
     if(previewTimer) return;
-    var wanted = App.Session && App.Session.isActive() &&
+    var active = App.Session && (App.Session.isActive() || App.Session.getState() === STATES.FOCUSING);
+    var wanted = active &&
                  App.Session.getState() !== STATES.PAUSED &&
                  (App.Config.get('ambience') !== 'off' ||
-                  App.Config.get('ambience2') !== 'off');
+                  App.Config.get('ambience2') !== 'off' ||
+                  App.Config.get('focusPulse') !== 'off');
     if(wanted) { start(); applyVolume(); }
     else stop(true);
   }
@@ -2255,7 +2526,7 @@ App.Ambience = (function() {
         previewMusic.volume = isMuted ? 0 : Math.max(0.5, App.Config.get('volAmbience') / 100);
         previewMusic.play().catch(function(){});
       } catch(e) {}
-    } else if(NATURE_TRACKS[t]) {
+    } else if(NATURE_TRACKS[t] || PROCEDURAL_NOISE[t]) {
       var c = App.Audio.getCtx();
       if(c) {
         try {
@@ -3059,6 +3330,13 @@ App.History = (function() {
     all[all.length-1].sleepSec = sec;
     try { localStorage.setItem(SK, JSON.stringify(all)); } catch(e) {}
   }
+  function setLastFocus(sec, stepDone) {
+    var all = loadAll();
+    if(!all.length) return;
+    all[all.length-1].focusSec = sec;
+    if(stepDone !== undefined) all[all.length-1].focusStepDone = !!stepDone;
+    try { localStorage.setItem(SK, JSON.stringify(all)); } catch(e) {}
+  }
   function stats() {
     var all = loadAll();
     var withHolds = all.filter(function(s) { return bestHold(s) > 0; });
@@ -3073,31 +3351,99 @@ App.History = (function() {
   function toDayKey(d) {
     return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
   }
-  function getStreak() {
+  function getMomentumInfo() {
     var all = loadAll();
-    if(!all.length) return 0;
+    var weeklyGoal = (App.Config && App.Config.get) ? (App.Config.get('weeklyGoal') || 4) : 4;
+    if(!all.length) {
+      return { classicStreak: 0, graceStreak: 0, graceUsed: false, weeklyDays: 0, weeklyGoal: weeklyGoal };
+    }
     var dayMap = {};
     all.forEach(function(s) {
       if(!s.ts) return;
       dayMap[toDayKey(new Date(s.ts))] = true;
     });
     var today = new Date();
-    var cur = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0);
-    var streak = 0;
-    if (dayMap[toDayKey(cur)]) {
-      streak = 1;
-      cur.setDate(cur.getDate() - 1);
+    var todayNoon = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 12, 0, 0);
+
+    /* Classic consecutive streak */
+    var cCur = new Date(todayNoon.getTime());
+    var classicStreak = 0;
+    if(dayMap[toDayKey(cCur)]) {
+      classicStreak = 1;
+      cCur.setDate(cCur.getDate() - 1);
+      while(dayMap[toDayKey(cCur)]) { classicStreak++; cCur.setDate(cCur.getDate() - 1); }
     } else {
-      cur.setDate(cur.getDate() - 1);
-      if (!dayMap[toDayKey(cur)]) return 0;
-      streak = 1;
-      cur.setDate(cur.getDate() - 1);
+      cCur.setDate(cCur.getDate() - 1);
+      if(dayMap[toDayKey(cCur)]) {
+        classicStreak = 1;
+        cCur.setDate(cCur.getDate() - 1);
+        while(dayMap[toDayKey(cCur)]) { classicStreak++; cCur.setDate(cCur.getDate() - 1); }
+      }
     }
-    while (dayMap[toDayKey(cur)]) {
-      streak++;
-      cur.setDate(cur.getDate() - 1);
+
+    /* Compassionate Grace Streak (1-day shield) */
+    var gCur = new Date(todayNoon.getTime());
+    var graceStreak = 0;
+    var gapsUsed = 0;
+    var graceUsed = false;
+    if(dayMap[toDayKey(gCur)]) {
+      graceStreak = 1;
+      gCur.setDate(gCur.getDate() - 1);
+    } else {
+      gCur.setDate(gCur.getDate() - 1);
+      if(dayMap[toDayKey(gCur)]) {
+        graceStreak = 1;
+        gCur.setDate(gCur.getDate() - 1);
+      } else {
+        gCur.setDate(gCur.getDate() - 1);
+        if(dayMap[toDayKey(gCur)]) {
+          graceStreak = 1;
+          gapsUsed = 1;
+          graceUsed = true;
+          gCur.setDate(gCur.getDate() - 1);
+        }
+      }
     }
-    return streak;
+    if(graceStreak > 0) {
+      while(true) {
+        if(dayMap[toDayKey(gCur)]) {
+          graceStreak++;
+          gCur.setDate(gCur.getDate() - 1);
+        } else if(gapsUsed === 0) {
+          var peek = new Date(gCur.getTime());
+          peek.setDate(peek.getDate() - 1);
+          if(dayMap[toDayKey(peek)]) {
+            gapsUsed = 1;
+            graceUsed = true;
+            gCur = peek;
+          } else {
+            break;
+          }
+        } else {
+          break;
+        }
+      }
+    }
+
+    /* Weekly Rhythm (last 7 calendar days including today) */
+    var weeklyDays = 0;
+    var wCur = new Date(todayNoon.getTime());
+    for(var i = 0; i < 7; i++) {
+      if(dayMap[toDayKey(wCur)]) weeklyDays++;
+      wCur.setDate(wCur.getDate() - 1);
+    }
+    return {
+      classicStreak: classicStreak,
+      graceStreak: graceStreak,
+      graceUsed: graceUsed,
+      weeklyDays: weeklyDays,
+      weeklyGoal: weeklyGoal
+    };
+  }
+  function getStreak() {
+    var mode = (App.Config && App.Config.get) ? App.Config.get('momentumMode') : 'grace';
+    var info = getMomentumInfo();
+    return mode === 'classic' ? info.classicStreak : info.graceStreak;
   }
   function deleteSession(ts) {
     var all = loadAll();
@@ -3132,7 +3478,7 @@ App.History = (function() {
     var theme = (App.Theme && App.Theme.get) ? App.Theme.get() : 'dark';
     var palette = (App.Config && App.Config.get) ? App.Config.get('palette') : 'ocean';
     var payload = {
-      version: 4,
+      version: 5,
       exportedAt: new Date().toISOString(),
       history: all,
       achievements: achievements,
@@ -3230,7 +3576,10 @@ App.History = (function() {
         if(data.palette) { App.Config.set('palette', data.palette); App.Config.save(); }
         App.Config.populateInputs();
         if(App.Theme && App.Theme.applyPalette) App.Theme.applyPalette(App.Config.get('palette'));
+        if(App.Theme && App.Theme.applyLowStim) App.Theme.applyLowStim(App.Config.get('lowStim'));
       }
+      if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+      if(App.UI && App.UI.updateStreakBadge) App.UI.updateStreakBadge();
       if(App.Bolt && App.Bolt.updateSettingsHint) {
         App.Bolt.updateSettingsHint();
       }
@@ -3251,7 +3600,8 @@ App.History = (function() {
   }
   return { record:record, stats:stats, bestHold:bestHold,
            recentBest:recentBest, setLastFeeling:setLastFeeling,
-           setLastSleep:setLastSleep, getStreak:getStreak,
+           setLastSleep:setLastSleep, setLastFocus:setLastFocus,
+           getStreak:getStreak, getMomentumInfo:getMomentumInfo,
            deleteSession:deleteSession, clearAll:clearAll,
            exportData:exportData, importData:importData };
 })();
@@ -3274,7 +3624,10 @@ App.Achievements = (function() {
     { id: 'sessions_10',   title: 'Consistent Warrior',   desc: 'Complete 10 total breathing sessions',   icon: '🥉' },
     { id: 'sessions_50',   title: 'Breath Alchemist',     desc: 'Complete 50 total breathing sessions',   icon: '🥇' },
     { id: 'night_owl',     title: 'Zen Slumber',          desc: 'Complete a relaxing session in Sleep Mode',icon: '🌙' },
-    { id: 'bio_diver',     title: 'Mammalian Diver',      desc: 'Trigger a 10+ BPM diving-reflex drop during a hold', icon: '🐬' }
+    { id: 'bio_diver',     title: 'Mammalian Diver',      desc: 'Trigger a 10+ BPM diving-reflex drop during a hold', icon: '🐬' },
+    { id: 'sos_calm',      title: 'Storm Breaker',        desc: 'Complete an SOS or Grounding breath reset', icon: '🫧' },
+    { id: 'focus_block',   title: 'Deep Runway',          desc: 'Complete a post-breath Focus Timer block', icon: '🎯' },
+    { id: 'weekly_rhythm', title: 'Steady Rhythm',        desc: 'Reach your weekly practice rhythm goal', icon: '🌿' }
   ];
 
   function loadUnlocked() {
@@ -3337,6 +3690,7 @@ App.Achievements = (function() {
 
   function showToast(badge) {
     if (!badge) return;
+    if (App.Config && App.Config.get('lowStim') === 'on') return;
     toastQueue.push(badge);
     showNextToast();
   }
@@ -3364,6 +3718,9 @@ App.Achievements = (function() {
     tryUnlock('sessions_50', ctx.totalSessions >= 50);
     tryUnlock('night_owl', !!ctx.isSleep);
     tryUnlock('bio_diver', (ctx.maxHoldDrop || 0) >= 10);
+    tryUnlock('sos_calm', !!ctx.isSosOrGrounding);
+    tryUnlock('focus_block', !!ctx.isFocusBlock);
+    tryUnlock('weekly_rhythm', !!ctx.weeklyGoalMet);
 
     return newlyUnlocked;
   }
@@ -3403,6 +3760,7 @@ App.Liquid = (function() {
   var geoHigh = null, geoLow = null;
   var envRT = null, envIsLight = null;
   var enabled = false, rafId = null, lastT = 0, timePhase = 0;
+  var lowStimOff = false;
   var atmosphereEl = null;
 
   /* animated params (same semantics as the previous engine) */
@@ -3518,6 +3876,25 @@ App.Liquid = (function() {
     stopLoop();
     if(canvas) canvas.classList.add('hidden');
     wrapperClass(false);
+  }
+
+  function setLowStim(on) {
+    lowStimOff = !!on;
+    if(lowStimOff) {
+      stopLoop();
+      if(canvas) canvas.classList.add('hidden');
+      wrapperClass(false);
+    } else {
+      if(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      if(renderer) {
+        enabled = true;
+        if(canvas) canvas.classList.remove('hidden');
+        wrapperClass(true);
+        startLoop();
+      } else if(canvas) {
+        init();
+      }
+    }
   }
 
   /* procedural studio environment: gradient sky + softbox highlights */
@@ -3983,10 +4360,17 @@ App.Liquid = (function() {
       disable();
       return;
     }
+    if(App.Config && (App.Config.get('lowStim') === 'on' || App.Config.get('guideStyle') === 'minimal')) {
+      lowStimOff = true;
+      disable();
+      return;
+    }
     import('./three.module.min.js')
       .then(function(mod) {
         THREE = mod;
-        try { setup(); } catch(e) { disable(); }
+        if(!lowStimOff) {
+          try { setup(); } catch(e) { disable(); }
+        }
       })
       .catch(function() { disable(); });
   }
@@ -4020,8 +4404,8 @@ App.Liquid = (function() {
   }
 
   return { init:init, set:set, setBreath:setBreath, burst:burst, pulse:pulse,
-           setPressure:setPressure,
-           isEnabled:function() { return enabled; } };
+           setPressure:setPressure, setLowStim:setLowStim,
+           isEnabled:function() { return enabled && !lowStimOff; } };
 })();
 
 /* ======== App.Timer ======== */
@@ -4104,15 +4488,24 @@ App.Session = (function() {
   var lastRoundSummary=null, lastSessionEntry=null;
   var routineObj=null, routineStages=null, routineStageIdx=0, routineStageSummaries=[], savedPreRoutineCfg=null;
   var stageStartBreaths=0, stageStartHoldIdx=0;
+  var savedPreQuickReset=null, quickResetPreState=null, quickResetNextStep='', quickResetFocusSuggested=false;
+  var microCheckinMode=false, microCheckinPending=false;
+  var sessionTotalEstSec=0, timeTimerHalfFired=false, timeTimer3qFired=false;
+  var focusDurationSec=0, focusRemainingSec=0, focusElapsedSec=0, focusPaused=false;
+  var focusTimeoutId=null, focusLastMs=0, focusSighIntervalSec=900, focusSighAccumSec=0;
+  var focusStepText='', savedPreFocusAmb=null;
 
   function isActive() {
     return state !== STATES.IDLE && state !== STATES.SESSION_COMPLETE;
   }
 
-  function snapshotConfig() {
+  function snapshotConfig(includeExtras) {
     var keys = ['breathsPerRound','breathStep','holdStartTime','holdIncrement','rounds',
                 'inhaleDuration','exhaleDuration','pauseAfterInhale','pauseAfterExhale',
                 'recoveryHold','ramp','holdMode','breathStyle'];
+    if(includeExtras) {
+      keys = keys.concat(['groundingCues','guideStyle','sleepMode','ambience','ambience2']);
+    }
     var snap = {};
     keys.forEach(function(k) { snap[k] = App.Config.get(k); });
     return snap;
@@ -4147,11 +4540,48 @@ App.Session = (function() {
     routineObj = null; routineStages = null; routineStageIdx = 0; routineStageSummaries = [];
   }
 
-  function getNostrilPan(isIn) {
-    if(App.Config.get('breathStyle') !== 'alternateNostril') return 0;
-    var isOdd = (breathCount % 2) === 1;
-    if(isIn) return isOdd ? -0.78 : 0.78;
-    return isOdd ? 0.78 : -0.78;
+  function restorePreQuickReset() {
+    if(!savedPreQuickReset) return;
+    applyConfigSnapshot(savedPreQuickReset.cfg);
+    if(App.Routines) {
+      if(savedPreQuickReset.activeRoutineId) {
+        App.Routines.activate(savedPreQuickReset.activeRoutineId, true);
+      } else if(App.Routines.clearActive) {
+        App.Routines.clearActive(true);
+      }
+    }
+    savedPreQuickReset = null;
+    if(App.Presets && App.Presets.updateSelect) App.Presets.updateSelect();
+    if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+  }
+
+  function getBreathPan(isIn) {
+    if(App.Config.get('breathStyle') === 'alternateNostril') {
+      var isOdd = (breathCount % 2) === 1;
+      if(isIn) return isOdd ? -0.78 : 0.78;
+      return isOdd ? 0.78 : -0.78;
+    }
+    var bilat = App.Config.get('bilateralAudio');
+    if(bilat === 'gentle') return isIn ? -0.45 : 0.45;
+    if(bilat === 'focus') return isIn ? -0.72 : 0.72;
+    return 0;
+  }
+
+  function tickSessionTimeTimer() {
+    if(!sessionTotalEstSec || sessionTotalEstSec <= 0) return;
+    if(!App.UI || !App.UI.updateSessionTimeTimer) return;
+    var activeElapsed = Math.max(0, (performance.now() - sessionStartMs - pausedTotalMs) / 1000);
+    App.UI.updateSessionTimeTimer(activeElapsed, sessionTotalEstSec);
+    var frac = activeElapsed / sessionTotalEstSec;
+    if(!timeTimerHalfFired && frac >= 0.5) {
+      timeTimerHalfFired = true;
+      if(App.Haptics && App.Haptics.halfway) App.Haptics.halfway();
+      if(App.UI.showTimeTimerMilestone) App.UI.showTimeTimerMilestone('Halfway there');
+    }
+    if(!timeTimer3qFired && sessionTotalEstSec >= 120 && frac >= 0.75) {
+      timeTimer3qFired = true;
+      if(App.UI.showTimeTimerMilestone) App.UI.showTimeTimerMilestone('Almost done');
+    }
   }
 
   function requestFullscreen() {
@@ -4229,12 +4659,18 @@ App.Session = (function() {
     if(App.Config.get('flowMode') !== 'on') return;
     flowTouchActive = true;
     flowTouchEvents++;
+    if(App.UI && App.UI.setFlowPressing) App.UI.setFlowPressing(true);
+    if(App.UI && App.UI.triggerFlowRipple) App.UI.triggerFlowRipple();
+    if(state === STATES.BREATHING_IN && App.Liquid && App.Liquid.pulse) {
+      App.Liquid.pulse([0.2, 0.85, 0.95]);
+    }
     checkFlowSync();
   }
   function onFlowPointerUp() {
     if(App.Config.get('flowMode') !== 'on') return;
     flowTouchActive = false;
     flowTouchEvents++;
+    if(App.UI && App.UI.setFlowPressing) App.UI.setFlowPressing(false);
     checkFlowSync();
   }
   function checkFlowSync() {
@@ -4283,9 +4719,12 @@ App.Session = (function() {
     checkFlowSync();
     cueBreath(true);
     App.Haptics.inhale();
-    var pan = getNostrilPan(true);
-    if(pan !== 0 && App.Audio.playNostrilTick) App.Audio.playNostrilTick(pan);
-    else App.Audio.playBreathTick();
+    var pan = getBreathPan(true);
+    if(App.Config.get('breathStyle') === 'alternateNostril' && pan !== 0 && App.Audio.playNostrilTick) {
+      App.Audio.playNostrilTick(pan);
+    } else {
+      App.Audio.playBreathTick();
+    }
     var durMs = App.Config.get('inhaleDuration') * App.Config.getRampFactor(currentRound) * 1000;
     var style = App.Config.get('breathStyle');
     var isDouble = style === 'doubleInhale';
@@ -4302,10 +4741,11 @@ App.Session = (function() {
       if(isDouble && !sipTriggered && elapsed >= durMs * 0.68) {
         sipTriggered = true;
         App.Audio.playBreathTick();
-        App.Haptics.tick();
+        if(App.Haptics.sip) App.Haptics.sip(); else App.Haptics.tick();
         if(App.Pacer.playSip) App.Pacer.playSip(durMs * 0.32);
       }
       App.UI.updateBreathingProgress(elapsed, durMs, true);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4317,13 +4757,45 @@ App.Session = (function() {
     }
   }
 
+  function triggerMicroCheckin() {
+    if(!microCheckinMode) { beginBreathingIn(); return; }
+    microCheckinPending = true;
+    stateBeforePause = STATES.BREATHING_OUT;
+    pausedAtMs = performance.now();
+    if(App.Pacer && App.Pacer.stop) App.Pacer.stop();
+    App.Ambience.pause();
+    transition(STATES.PAUSED);
+    App.UI.setStartButton('resume');
+    if(App.UI.showMicroCheckin) App.UI.showMicroCheckin(true);
+  }
+
+  function continueMicroCheckin() {
+    if(!microCheckinPending) return;
+    microCheckinPending = false;
+    microCheckinMode = false;
+    if(App.UI.showMicroCheckin) App.UI.showMicroCheckin(false);
+    if(pausedAtMs > 0) {
+      pausedTotalMs += (performance.now() - pausedAtMs);
+      pausedAtMs = 0;
+    }
+    stateBeforePause = null;
+    var nextTotal = Math.max(App.Config.get('breathsPerRound'), breathCount + 10);
+    App.Config.set('breathsPerRound', nextTotal);
+    sessionTotalEstSec = App.Config.estimateSeconds();
+    App.Ambience.resume();
+    App.UI.setStartButton('pause');
+    beginBreathingIn();
+  }
+
   function beginBreathingOut() {
     transition(STATES.BREATHING_OUT);
     checkFlowSync();
     cueBreath(false);
     App.Haptics.exhale();
-    var pan = getNostrilPan(false);
-    if(pan !== 0 && App.Audio.playNostrilTick) App.Audio.playNostrilTick(pan);
+    var pan = getBreathPan(false);
+    if(App.Config.get('breathStyle') === 'alternateNostril' && pan !== 0 && App.Audio.playNostrilTick) {
+      App.Audio.playNostrilTick(pan);
+    }
     var last = breathCount >= App.Config.getBreathsForRound(currentRound);
     var durMs = App.Config.get('exhaleDuration') * App.Config.getRampFactor(currentRound) * 1000;
     var style = App.Config.get('breathStyle');
@@ -4332,7 +4804,9 @@ App.Session = (function() {
     else App.Pacer.play(false, durMs, pan);
     var pauseExhale = App.Config.get('pauseAfterExhale');
     var nextFn;
-    if (last) {
+    if (microCheckinMode && breathCount === 5) {
+      nextFn = triggerMicroCheckin;
+    } else if (last) {
       if (holdTarget > 0) {
         nextFn = beginHold;
       } else {
@@ -4350,6 +4824,7 @@ App.Session = (function() {
       lastElapsed = elapsed;
       updateFlowTick(dt);
       App.UI.updateBreathingProgress(elapsed, durMs, false);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4358,10 +4833,11 @@ App.Session = (function() {
     transition(STATES.PAUSE_AFTER_INHALE);
     cuePause();
     App.Audio.playBreathTick();
-    App.Haptics.tick();
+    if(App.Haptics.pause) App.Haptics.pause(); else App.Haptics.tick();
     var durMs = App.Config.get('pauseAfterInhale') * 1000;
     App.Timer.startPhase(durMs, beginBreathingOut, function(elapsed) {
       App.UI.updatePauseCountdown(elapsed, durMs);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4370,10 +4846,11 @@ App.Session = (function() {
     transition(STATES.PAUSE_AFTER_EXHALE);
     cuePause();
     App.Audio.playBreathTick();
-    App.Haptics.tick();
+    if(App.Haptics.pause) App.Haptics.pause(); else App.Haptics.tick();
     var durMs = App.Config.get('pauseAfterExhale') * 1000;
     App.Timer.startPhase(durMs, beginBreathingIn, function(elapsed) {
       App.UI.updatePauseCountdown(elapsed, durMs);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4399,6 +4876,7 @@ App.Session = (function() {
     App.Timer.startPhase(null, null, function(elapsed) {
       var secs = Math.floor(elapsed/1000);
       App.UI.updateHoldTimer(secs, holdTarget);
+      tickSessionTimeTimer();
       if(!finishShown && secs >= 1 && canFinish()) {
         finishShown = true;
         var finishBtn = document.getElementById('btn-finish');
@@ -4480,7 +4958,7 @@ App.Session = (function() {
 
   function canFinish() {
     if(!isActive()) return false;
-    if(state === STATES.GET_READY || state === STATES.SLEEPING || state === STATES.BOLT_PREP || state === STATES.BOLT_HOLD) return false;
+    if(state === STATES.GET_READY || state === STATES.SLEEPING || state === STATES.FOCUSING || state === STATES.BOLT_PREP || state === STATES.BOLT_HOLD) return false;
     if(roundHolds.length > 0 || currentRound > 1 || routineStageIdx > 0) return true;
     var activeOrPausedHold = (state === STATES.HOLD) || (state === STATES.PAUSED && stateBeforePause === STATES.HOLD);
     if(activeOrPausedHold && App.Timer.getElapsed() >= 1000) return true;
@@ -4491,6 +4969,9 @@ App.Session = (function() {
   /* Finish session early and save completed rounds/holds to history */
   function finishAndSave() {
     if(!canFinish()) return;
+    microCheckinPending = false;
+    microCheckinMode = false;
+    if(App.UI.showMicroCheckin) App.UI.showMicroCheckin(false);
     if(pausedAtMs > 0) {
       pausedTotalMs += (performance.now() - pausedAtMs);
       pausedAtMs = 0;
@@ -4615,6 +5096,7 @@ App.Session = (function() {
     App.Pacer.play(true, durMs);
     App.Timer.startPhase(durMs, beginRecoveryHold, function(elapsed) {
       App.UI.updateBreathingProgress(elapsed, durMs, true);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4629,6 +5111,7 @@ App.Session = (function() {
       function(elapsed) {
         var rem = Math.max(0, holdSec - Math.floor(elapsed/1000));
         App.UI.updateRecoveryCountdown(rem, elapsed, durMs);
+        tickSessionTimeTimer();
       }
     );
   }
@@ -4642,6 +5125,7 @@ App.Session = (function() {
     App.Pacer.play(false, durMs);
     App.Timer.startPhase(durMs, last ? advanceAfterLastRound : beginRoundComplete, function(elapsed) {
       App.UI.updateBreathingProgress(elapsed, durMs, false);
+      tickSessionTimeTimer();
     });
   }
 
@@ -4705,7 +5189,10 @@ App.Session = (function() {
         journeyDay: sessionEntry.journeyDay || 0,
         isRoutine: sessionEntry.isRoutine,
         stages: sessionEntry.stages,
-        hr: sessionEntry.hr
+        hr: sessionEntry.hr,
+        preState: sessionEntry.preState || null,
+        nextStep: quickResetNextStep || '',
+        focusSuggested: !!quickResetFocusSuggested
       });
     }
   }
@@ -4753,6 +5240,10 @@ App.Session = (function() {
     var presetLabel = isRoutine && routineObj ? routineObj.name : App.Presets.getCurrentLabel();
     var stagesCopy = isRoutine ? routineStageSummaries.slice() : null;
     var breathsCfg = App.Config.get('breathsPerRound');
+    var isSleepCfg = App.Config.get('sleepMode') === 'on';
+    var isSosOrGround = (quickResetPreState === 'overwhelmed') ||
+                        (App.Presets && App.Presets.detectPreset && App.Presets.detectPreset() === 'adhd_sos') ||
+                        (App.Config.get('groundingCues') !== 'off');
 
     if(isRoutine) restorePreRoutineConfig();
 
@@ -4771,12 +5262,14 @@ App.Session = (function() {
       flowScore: flowScore,
       ghostOvertaken: sessionGhostOvertaken,
       journeyDay: journeyDay,
-      hr: hrStats
+      hr: hrStats,
+      preState: quickResetPreState || null
     };
     lastSessionEntry = sessionEntry;
     App.History.record(sessionEntry);
 
     var currentStreak = App.History.getStreak();
+    var momInfo = App.History.getMomentumInfo ? App.History.getMomentumInfo() : { weeklyDays: 0, weeklyGoal: 4 };
     var totalSessions = App.History.stats().sessions;
     var validUrges = roundUrges.filter(function(u) { return typeof u === 'number' && u > 0; });
     var maxUrge = validUrges.length ? Math.max.apply(null, validUrges) : 0;
@@ -4787,14 +5280,17 @@ App.Session = (function() {
       totalSessions: totalSessions,
       ghostOvertaken: sessionGhostOvertaken,
       flowScore: flowScore || 0,
-      isSleep: App.Config.get('sleepMode') === 'on',
+      isSleep: isSleepCfg,
       maxUrge: maxUrge,
-      maxHoldDrop: hrStats ? hrStats.maxHoldDrop : 0
+      maxHoldDrop: hrStats ? hrStats.maxHoldDrop : 0,
+      isSosOrGrounding: isSosOrGround,
+      weeklyGoalMet: momInfo.weeklyDays >= momInfo.weeklyGoal
     });
 
     App.UI.updateStreakBadge();
 
-    if(App.Config.get('sleepMode') === 'on' && !isEarly) { beginSleep(); return; }
+    if(isSleepCfg && !isEarly) { beginSleep(); return; }
+    if(savedPreQuickReset) restorePreQuickReset();
     showComplete(false, sessionEntry, currentStreak);
   }
 
@@ -4817,6 +5313,7 @@ App.Session = (function() {
     var streak = App.History.getStreak();
     var journeyDay = entry.journeyDay || 0;
     var totalBreaths = entry.totalBreaths !== undefined ? entry.totalBreaths : computeSessionTotalBreaths();
+    if(savedPreQuickReset) restorePreQuickReset();
     showComplete(true, {
       sessionBest: sessionBest,
       durationSec: dur,
@@ -4827,7 +5324,8 @@ App.Session = (function() {
       isRoutine: entry.isRoutine,
       stages: entry.stages,
       hr: entry.hr,
-      rounds: entry.rounds || App.Config.get('rounds')
+      rounds: entry.rounds || App.Config.get('rounds'),
+      preState: entry.preState || null
     }, streak);
     App.UI.showVictoryModal({
       sessionBest: sessionBest,
@@ -4846,8 +5344,130 @@ App.Session = (function() {
       journeyDay: journeyDay,
       isRoutine: entry.isRoutine,
       stages: entry.stages,
-      hr: entry.hr
+      hr: entry.hr,
+      preState: entry.preState || null,
+      nextStep: quickResetNextStep || '',
+      focusSuggested: !!quickResetFocusSuggested
     });
+  }
+
+  /* Post-Session Breathe -> Focus Bridge Timer */
+  function clearFocusTimeout() {
+    if(focusTimeoutId !== null) { clearTimeout(focusTimeoutId); focusTimeoutId = null; }
+  }
+
+  function focusTickLoop() {
+    focusTimeoutId = null;
+    if(state !== STATES.FOCUSING || focusPaused) return;
+    var now = performance.now();
+    var dtSec = Math.max(0, (now - focusLastMs) / 1000);
+    focusLastMs = now;
+    focusElapsedSec += dtSec;
+    focusRemainingSec = Math.max(0, focusDurationSec - focusElapsedSec);
+    App.UI.updateFocusTimer(focusRemainingSec, focusDurationSec, focusPaused);
+    if(focusSighIntervalSec > 0) {
+      focusSighAccumSec += dtSec;
+      if(focusSighAccumSec >= focusSighIntervalSec && focusRemainingSec > 20) {
+        focusSighAccumSec = 0;
+        if(App.UI.showFocusSigh) App.UI.showFocusSigh();
+        if(App.Haptics.focusNudge) App.Haptics.focusNudge();
+        App.Audio.playBreathTick();
+      }
+    }
+    if(focusRemainingSec <= 0) {
+      endFocus(true);
+      return;
+    }
+    focusTimeoutId = setTimeout(focusTickLoop, 1000);
+  }
+
+  function startFocus(opts) {
+    opts = opts || {};
+    var mins = Math.max(1, Math.min(180, Number(opts.durationMin) || 25));
+    focusDurationSec = mins * 60;
+    focusRemainingSec = focusDurationSec;
+    focusElapsedSec = 0;
+    focusPaused = false;
+    focusSighIntervalSec = opts.sighIntervalMin !== undefined ? Math.max(0, Number(opts.sighIntervalMin) * 60) : 900;
+    focusSighAccumSec = 0;
+    focusStepText = (opts.stepText || '').trim();
+    clearFocusTimeout();
+    App.UI.hideVictoryModal();
+    if(opts.useBrownNoise && App.Config.get('ambience') === 'off' && App.Config.get('ambience2') === 'off') {
+      savedPreFocusAmb = 'off';
+      App.Config.set('ambience', 'brown');
+    } else {
+      savedPreFocusAmb = null;
+    }
+    App.Audio.init();
+    App.Audio.resume();
+    App.WakeLock.request();
+    transition(STATES.FOCUSING);
+    if(App.UI.enterFocus) App.UI.enterFocus({ durationSec: focusDurationSec, stepText: focusStepText });
+    App.Ambience.sync();
+    focusLastMs = performance.now();
+    focusTimeoutId = setTimeout(focusTickLoop, 1000);
+  }
+
+  function pauseFocus() {
+    if(state !== STATES.FOCUSING || focusPaused) return;
+    var now = performance.now();
+    var dtSec = Math.max(0, (now - focusLastMs) / 1000);
+    focusElapsedSec += dtSec;
+    focusRemainingSec = Math.max(0, focusDurationSec - focusElapsedSec);
+    focusPaused = true;
+    clearFocusTimeout();
+    App.Ambience.pause();
+    App.UI.updateFocusTimer(focusRemainingSec, focusDurationSec, true);
+  }
+
+  function resumeFocus() {
+    if(state !== STATES.FOCUSING || !focusPaused) return;
+    focusPaused = false;
+    focusLastMs = performance.now();
+    App.Ambience.resume();
+    App.UI.updateFocusTimer(focusRemainingSec, focusDurationSec, false);
+    focusTimeoutId = setTimeout(focusTickLoop, 1000);
+  }
+
+  function extendFocus(addSec) {
+    if(state !== STATES.FOCUSING) return;
+    var extra = Number(addSec) || 300;
+    focusDurationSec += extra;
+    focusRemainingSec += extra;
+    App.UI.updateFocusTimer(focusRemainingSec, focusDurationSec, focusPaused);
+  }
+
+  function endFocus(completed) {
+    if(state !== STATES.FOCUSING) return;
+    if(!focusPaused) {
+      var now = performance.now();
+      focusElapsedSec += Math.max(0, (now - focusLastMs) / 1000);
+    }
+    clearFocusTimeout();
+    var spent = Math.max(0, Math.round(focusElapsedSec));
+    var stepDoneEl = document.getElementById('focus-step-done');
+    var stepDone = !!(stepDoneEl && stepDoneEl.checked);
+    if(App.History && App.History.setLastFocus) App.History.setLastFocus(spent, stepDone);
+    if(spent >= 60 && App.Achievements && App.Achievements.unlock) {
+      App.Achievements.unlock('focus_block');
+    }
+    if(savedPreFocusAmb !== null) {
+      App.Config.set('ambience', savedPreFocusAmb);
+      savedPreFocusAmb = null;
+    }
+    App.Ambience.stop(false);
+    App.WakeLock.release();
+    if(App.UI.exitFocus) App.UI.exitFocus();
+    if(completed) {
+      App.Audio.playMilestoneChime();
+      App.Haptics.complete();
+    }
+    transition(STATES.IDLE);
+    if(spent >= 60) {
+      var subEl = document.getElementById('idle-subtitle');
+      if(subEl) subEl.textContent = 'Focus block finished (' + Math.max(1, Math.round(spent / 60)) + 'm) · press START';
+    }
   }
 
   return {
@@ -4884,7 +5504,16 @@ App.Session = (function() {
     onFlowPointerUp: onFlowPointerUp,
     isFlowTouchActive: function() { return flowTouchActive; },
     isActive: isActive,
-    start: function() {
+    start: function(opts) {
+      opts = opts || {};
+      if(!opts.keepQuickResetMeta) {
+        quickResetPreState = null;
+        quickResetNextStep = '';
+        quickResetFocusSuggested = false;
+        microCheckinMode = false;
+      }
+      microCheckinPending = false;
+      if(App.UI.showMicroCheckin) App.UI.showMicroCheckin(false);
       App.Audio.init();
       App.Audio.resume();
       App.Voice.init();
@@ -4903,6 +5532,9 @@ App.Session = (function() {
         App.Config.readFromInputs();
         App.Config.save();
       }
+      sessionTotalEstSec = actRoutine ? App.Routines.estimateSeconds(actRoutine) : App.Config.estimateSeconds();
+      timeTimerHalfFired = false;
+      timeTimer3qFired = false;
       App.Config.setInputsDisabled(true);
       App.UI.setStartButton('pause');
       currentRound=1; breathCount=0; holdAchieved=0;
@@ -4925,7 +5557,56 @@ App.Session = (function() {
       requestFullscreen();
       beginGetReady();
     },
+    startQuickReset: function(spec) {
+      if(!spec) return;
+      if(this.isActive()) this.reset();
+      savedPreQuickReset = {
+        cfg: snapshotConfig(true),
+        activeRoutineId: (App.Routines && App.Routines.getActive) ? (App.Routines.getActive() ? App.Routines.getActive().id : null) : null
+      };
+      quickResetPreState = spec.preState || null;
+      quickResetNextStep = spec.nextStep || '';
+      quickResetFocusSuggested = !!spec.focusSuggested;
+      microCheckinMode = !!spec.microCheckin;
+
+      if(spec.routineId && App.Routines && App.Routines.activate) {
+        App.Routines.activate(spec.routineId, true);
+      } else {
+        if(App.Routines && App.Routines.clearActive) App.Routines.clearActive(true);
+        if(spec.preset && App.Presets && App.Presets.apply) {
+          App.Presets.apply(spec.preset, true);
+        }
+        if(spec.durationSec && App.Config.applyTimeBudget) {
+          App.Config.applyTimeBudget(spec.durationSec);
+        }
+      }
+      if(spec.groundingCues) {
+        App.Config.set('groundingCues', spec.groundingCues);
+        var gEl = document.getElementById('cfg-grounding');
+        if(gEl) gEl.value = spec.groundingCues;
+      }
+      if(spec.guideStyle && App.Config.get('guideStyle') === 'orb') {
+        App.Config.set('guideStyle', spec.guideStyle);
+        var gsEl = document.getElementById('cfg-guide-style');
+        if(gsEl) gsEl.value = spec.guideStyle;
+      }
+      if(spec.sleepMode) {
+        App.Config.set('sleepMode', spec.sleepMode);
+        var slEl = document.getElementById('cfg-sleep');
+        if(slEl) slEl.value = spec.sleepMode;
+      }
+      if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+      this.start({ keepQuickResetMeta: true });
+    },
+    continueMicroCheckin: continueMicroCheckin,
+    startFocus: startFocus,
+    pauseFocus: pauseFocus,
+    resumeFocus: resumeFocus,
+    extendFocus: extendFocus,
+    endFocus: endFocus,
+    isFocusPaused: function() { return focusPaused; },
     pause: function() {
+      if(state === STATES.FOCUSING) { pauseFocus(); return; }
       if(!this.isActive() || state === STATES.PAUSED || state === STATES.SLEEPING || state === STATES.BOLT_PREP || state === STATES.BOLT_HOLD) return;
       stateBeforePause = state;
       pausedAtMs = performance.now();
@@ -4937,7 +5618,9 @@ App.Session = (function() {
       App.UI.setStartButton('resume');
     },
     resume: function() {
+      if(state === STATES.FOCUSING) { resumeFocus(); return; }
       if(state !== STATES.PAUSED) return;
+      if(microCheckinPending) { continueMicroCheckin(); return; }
       if(pausedAtMs > 0) {
         pausedTotalMs += (performance.now() - pausedAtMs);
         pausedAtMs = 0;
@@ -4951,14 +5634,14 @@ App.Session = (function() {
       if(remMs !== null && remMs > 250 && App.Pacer) {
         var style = App.Config.get('breathStyle');
         if(state === STATES.BREATHING_IN && style !== 'kapalabhati') {
-          var panIn = getNostrilPan(true);
+          var panIn = getBreathPan(true);
           if(style === 'doubleInhale' && sipTriggered && App.Pacer.playSip) {
             App.Pacer.playSip(remMs);
           } else {
             App.Pacer.play(true, remMs, panIn);
           }
         } else if(state === STATES.BREATHING_OUT) {
-          var panOut = getNostrilPan(false);
+          var panOut = getBreathPan(false);
           if(style === 'bhramari' && App.Pacer.playHum) App.Pacer.playHum(remMs);
           else if(style !== 'kapalabhati') App.Pacer.play(false, remMs, panOut);
         } else if(state === STATES.RECOVERY_IN) {
@@ -4971,15 +5654,20 @@ App.Session = (function() {
       App.Ambience.resume();
     },
     reset: function() {
+      if(state === STATES.FOCUSING) { endFocus(false); return; }
       if(state === STATES.SLEEPING) {
         lastSleepSec = Math.round((Date.now() - sleepStartTs) / 1000);
         App.History.setLastSleep(lastSleepSec);
         App.UI.exitSleep();
       }
+      microCheckinMode = false; microCheckinPending = false;
+      if(App.UI.showMicroCheckin) App.UI.showMicroCheckin(false);
       App.Timer.stop();
       if(App.Pacer && App.Pacer.stop) App.Pacer.stop();
       if(App.Biofeedback && App.Biofeedback.onHoldEnd) App.Biofeedback.onHoldEnd();
       restorePreRoutineConfig();
+      restorePreQuickReset();
+      quickResetPreState = null; quickResetNextStep = ''; quickResetFocusSuggested = false;
       App.WakeLock.release();
       App.Ambience.stop(true);
       exitFullscreen();
@@ -5033,7 +5721,250 @@ App.UI = (function() {
     e.breathTimeRemaining = document.getElementById('breath-time-remaining');
     e.circleRing          = document.querySelector('.circle-ring');
     e.circleRingGlow      = document.querySelector('.circle-ring-glow');
+    e.geoGroup            = document.getElementById('geo-guide-group');
+    e.geoTrack            = document.getElementById('geo-track');
+    e.geoProgress         = document.getElementById('geo-progress');
+    e.geoOrb              = document.getElementById('geo-orb');
+    e.flowRipple          = document.getElementById('flow-ripple');
+    e.groundingCue        = document.getElementById('grounding-cue');
+    e.timeTimerWrap       = document.getElementById('session-time-timer');
+    e.timeTimerFill       = document.getElementById('stt-fill');
+    e.timeTimerRem        = document.getElementById('stt-remaining');
+    e.timeTimerMilestone  = document.getElementById('stt-milestone');
     e.CIRCUMFERENCE       = 2 * Math.PI * 88; /* ≈ 552.92 */
+    syncGuideStyle();
+  }
+
+  var SOMATIC_CUES = [
+    'Drop your shoulders',
+    'Unclench your jaw',
+    'Soften behind your eyes',
+    'Let your hands rest heavy',
+    'Feel your feet on the floor',
+    'Release belly tension',
+    'Nothing to fix right now'
+  ];
+  var SENSORY_54321_CUES = [
+    'Notice 5 things you can see',
+    'Notice 4 things you can feel',
+    'Notice 3 sounds around you',
+    'Notice 2 scents in the air',
+    'Notice 1 gentle thing in this moment'
+  ];
+
+  var GEO_PATHS = {
+    box: 'M 28 172 L 28 28 L 172 28 L 172 172 Z',
+    triangle: 'M 30 164 L 100 26 L 170 164 Z',
+    infinity: (function() {
+      var pts = [];
+      for(var i = 0; i <= 80; i++) {
+        var t = (i / 80) * Math.PI * 2;
+        var x = (100 - 76 * Math.sin(t)).toFixed(1);
+        var y = (100 + 44 * Math.sin(2 * t)).toFixed(1);
+        pts.push((i === 0 ? 'M ' : 'L ') + x + ' ' + y);
+      }
+      return pts.join(' ') + ' Z';
+    })()
+  };
+
+  function lerpPt(ax, ay, bx, by, f) {
+    return { x: ax + (bx - ax) * f, y: ay + (by - ay) * f };
+  }
+
+  function computeGeoPoint(style, state, p, cfg) {
+    var frac = Math.min(1, Math.max(0, p || 0));
+    var pi = cfg ? (cfg.get('pauseAfterInhale') || 0) : 0;
+    var pe = cfg ? (cfg.get('pauseAfterExhale') || 0) : 0;
+    if(style === 'box') {
+      if(state === STATES.BREATHING_IN) {
+        if(pi === 0 && pe === 0) {
+          if(frac < 0.5) {
+            var pt1 = lerpPt(28, 172, 28, 28, frac * 2);
+            return { x: pt1.x, y: pt1.y, d: 'M 28 172 L ' + pt1.x.toFixed(1) + ' ' + pt1.y.toFixed(1) };
+          }
+          var pt2 = lerpPt(28, 28, 172, 28, (frac - 0.5) * 2);
+          return { x: pt2.x, y: pt2.y, d: 'M 28 172 L 28 28 L ' + pt2.x.toFixed(1) + ' ' + pt2.y.toFixed(1) };
+        }
+        var ptIn = lerpPt(28, 172, 28, 28, frac);
+        return { x: ptIn.x, y: ptIn.y, d: 'M 28 172 L ' + ptIn.x.toFixed(1) + ' ' + ptIn.y.toFixed(1) };
+      }
+      if(state === STATES.PAUSE_AFTER_INHALE) {
+        var ptPi = lerpPt(28, 28, 172, 28, frac);
+        return { x: ptPi.x, y: ptPi.y, d: 'M 28 28 L ' + ptPi.x.toFixed(1) + ' ' + ptPi.y.toFixed(1) };
+      }
+      if(state === STATES.BREATHING_OUT) {
+        if(pe === 0) {
+          if(frac < 0.5) {
+            var ptO1 = lerpPt(172, 28, 172, 172, frac * 2);
+            return { x: ptO1.x, y: ptO1.y, d: 'M 172 28 L ' + ptO1.x.toFixed(1) + ' ' + ptO1.y.toFixed(1) };
+          }
+          var ptO2 = lerpPt(172, 172, 28, 172, (frac - 0.5) * 2);
+          return { x: ptO2.x, y: ptO2.y, d: 'M 172 28 L 172 172 L ' + ptO2.x.toFixed(1) + ' ' + ptO2.y.toFixed(1) };
+        }
+        var ptOut = lerpPt(172, 28, 172, 172, frac);
+        return { x: ptOut.x, y: ptOut.y, d: 'M 172 28 L ' + ptOut.x.toFixed(1) + ' ' + ptOut.y.toFixed(1) };
+      }
+      if(state === STATES.PAUSE_AFTER_EXHALE) {
+        var ptPe = lerpPt(172, 172, 28, 172, frac);
+        return { x: ptPe.x, y: ptPe.y, d: 'M 172 172 L ' + ptPe.x.toFixed(1) + ' ' + ptPe.y.toFixed(1) };
+      }
+      return { x: 28, y: 172, d: '' };
+    }
+    if(style === 'triangle') {
+      if(state === STATES.BREATHING_IN) {
+        var tIn = lerpPt(30, 164, 100, 26, frac);
+        return { x: tIn.x, y: tIn.y, d: 'M 30 164 L ' + tIn.x.toFixed(1) + ' ' + tIn.y.toFixed(1) };
+      }
+      if(state === STATES.PAUSE_AFTER_INHALE) {
+        var tPi = lerpPt(100, 26, 170, 164, frac);
+        return { x: tPi.x, y: tPi.y, d: 'M 100 26 L ' + tPi.x.toFixed(1) + ' ' + tPi.y.toFixed(1) };
+      }
+      if(state === STATES.BREATHING_OUT) {
+        if(pi > 0 && pe === 0) {
+          var tOut = lerpPt(170, 164, 30, 164, frac);
+          return { x: tOut.x, y: tOut.y, d: 'M 170 164 L ' + tOut.x.toFixed(1) + ' ' + tOut.y.toFixed(1) };
+        }
+        if(pi === 0 && pe > 0) {
+          var tOutB = lerpPt(100, 26, 170, 164, frac);
+          return { x: tOutB.x, y: tOutB.y, d: 'M 100 26 L ' + tOutB.x.toFixed(1) + ' ' + tOutB.y.toFixed(1) };
+        }
+        if(pi === 0 && pe === 0) {
+          if(frac < 0.5) {
+            var tO1 = lerpPt(100, 26, 170, 164, frac * 2);
+            return { x: tO1.x, y: tO1.y, d: 'M 100 26 L ' + tO1.x.toFixed(1) + ' ' + tO1.y.toFixed(1) };
+          }
+          var tO2 = lerpPt(170, 164, 30, 164, (frac - 0.5) * 2);
+          return { x: tO2.x, y: tO2.y, d: 'M 100 26 L 170 164 L ' + tO2.x.toFixed(1) + ' ' + tO2.y.toFixed(1) };
+        }
+        var tOutC = lerpPt(170, 164, 30, 164, frac);
+        return { x: tOutC.x, y: tOutC.y, d: 'M 170 164 L ' + tOutC.x.toFixed(1) + ' ' + tOutC.y.toFixed(1) };
+      }
+      if(state === STATES.PAUSE_AFTER_EXHALE) {
+        if(pi === 0) {
+          var tPe = lerpPt(170, 164, 30, 164, frac);
+          return { x: tPe.x, y: tPe.y, d: 'M 170 164 L ' + tPe.x.toFixed(1) + ' ' + tPe.y.toFixed(1) };
+        }
+        return { x: 30, y: 164, d: '' };
+      }
+      return { x: 30, y: 164, d: '' };
+    }
+    if(style === 'infinity') {
+      var t0 = 0, t1 = 0;
+      if(state === STATES.BREATHING_IN) { t0 = 0; t1 = frac * Math.PI; }
+      else if(state === STATES.PAUSE_AFTER_INHALE) { t0 = Math.PI; t1 = Math.PI; }
+      else if(state === STATES.BREATHING_OUT) { t0 = Math.PI; t1 = Math.PI + frac * Math.PI; }
+      else { t0 = 0; t1 = 0; }
+      var segs = [], steps = 20;
+      for(var k = 0; k <= steps; k++) {
+        var tk = t0 + (t1 - t0) * (k / steps);
+        var px = (100 - 76 * Math.sin(tk)).toFixed(1);
+        var py = (100 + 44 * Math.sin(2 * tk)).toFixed(1);
+        segs.push((k === 0 ? 'M ' : 'L ') + px + ' ' + py);
+      }
+      return {
+        x: 100 - 76 * Math.sin(t1),
+        y: 100 + 44 * Math.sin(2 * t1),
+        d: t1 === t0 ? '' : segs.join(' ')
+      };
+    }
+    return { x: 100, y: 100, d: '' };
+  }
+
+  function isGeoStyle(style) {
+    return style === 'box' || style === 'triangle' || style === 'infinity';
+  }
+
+  function syncGuideStyle(state) {
+    if(!e.circleWrapper || !App.Config) return;
+    var style = App.Config.get('guideStyle') || 'orb';
+    var lowStim = App.Config.get('lowStim') === 'on';
+    var st = state || (App.Session ? App.Session.getState() : STATES.IDLE);
+    var holdLike = (st === STATES.HOLD || st === STATES.BOLT_PREP || st === STATES.BOLT_HOLD || st === STATES.RECOVERY_HOLD);
+    var showGeo = isGeoStyle(style) && !holdLike;
+    e.circleWrapper.classList.toggle('guide-geo', showGeo);
+    e.circleWrapper.classList.toggle('guide-minimal', style === 'minimal' || lowStim);
+    if(App.Liquid && App.Liquid.setLowStim) {
+      App.Liquid.setLowStim(lowStim || style === 'minimal');
+    }
+    if(e.geoGroup) e.geoGroup.classList.toggle('hidden', !showGeo);
+    if(showGeo && e.geoTrack) {
+      e.geoTrack.setAttribute('d', GEO_PATHS[style] || '');
+      if(st === STATES.IDLE || st === STATES.GET_READY || st === STATES.SESSION_COMPLETE) {
+        var pt0 = computeGeoPoint(style, STATES.IDLE, 0, App.Config);
+        if(e.geoOrb) {
+          e.geoOrb.setAttribute('cx', pt0.x.toFixed(1));
+          e.geoOrb.setAttribute('cy', pt0.y.toFixed(1));
+        }
+        if(e.geoProgress) e.geoProgress.setAttribute('d', '');
+      }
+    }
+  }
+
+  function updateGeometricGuide(state, p) {
+    if(!e.geoGroup || !App.Config) return;
+    var style = App.Config.get('guideStyle') || 'orb';
+    if(!isGeoStyle(style)) return;
+    var pt = computeGeoPoint(style, state, p, App.Config);
+    if(e.geoOrb) {
+      e.geoOrb.setAttribute('cx', pt.x.toFixed(1));
+      e.geoOrb.setAttribute('cy', pt.y.toFixed(1));
+    }
+    if(e.geoProgress) e.geoProgress.setAttribute('d', pt.d || '');
+  }
+
+  function updateGroundingCue(state, breathCount) {
+    if(!e.groundingCue || !App.Config) return;
+    var gMode = App.Config.get('groundingCues') || 'off';
+    var show = (gMode !== 'off') && (state === STATES.BREATHING_OUT || state === STATES.PAUSE_AFTER_EXHALE);
+    if(!show) {
+      e.groundingCue.classList.add('hidden');
+      return;
+    }
+    var cues = gMode === 'sensory54321' ? SENSORY_54321_CUES : SOMATIC_CUES;
+    var idx = (Math.max(1, breathCount || 1) - 1) % cues.length;
+    e.groundingCue.textContent = cues[idx];
+    e.groundingCue.classList.remove('hidden');
+  }
+
+  var timeTimerMilestoneHandle = null;
+  function updateSessionTimeTimer(elapsedSec, totalSec) {
+    if(!e.timeTimerWrap || !App.Config) return;
+    if(App.Config.get('timeTimer') !== 'on' || !totalSec || totalSec <= 0) {
+      e.timeTimerWrap.classList.add('hidden');
+      return;
+    }
+    var rem = Math.max(0, totalSec - (elapsedSec || 0));
+    var pct = Math.max(0, Math.min(100, Math.round((rem / totalSec) * 100)));
+    e.timeTimerWrap.classList.remove('hidden');
+    e.timeTimerWrap.setAttribute('aria-valuenow', String(pct));
+    if(e.timeTimerFill) e.timeTimerFill.style.width = pct + '%';
+    if(e.timeTimerRem) e.timeTimerRem.textContent = formatTimeMinSec(rem) + ' left';
+  }
+
+  function showTimeTimerMilestone(text) {
+    if(!e.timeTimerMilestone) return;
+    e.timeTimerMilestone.textContent = text;
+    e.timeTimerMilestone.classList.remove('hidden');
+    clearTimeout(timeTimerMilestoneHandle);
+    timeTimerMilestoneHandle = setTimeout(function() {
+      if(e.timeTimerMilestone) e.timeTimerMilestone.classList.add('hidden');
+    }, 3200);
+  }
+
+  function showMicroCheckin(show) {
+    var bar = document.getElementById('micro-checkin-bar');
+    if(bar) bar.classList.toggle('hidden', !show);
+  }
+
+  function setFlowPressing(on) {
+    if(e.circleWrapper) e.circleWrapper.classList.toggle('flow-pressing', !!on);
+  }
+
+  function triggerFlowRipple() {
+    if(!e.flowRipple || (App.Config && App.Config.get('lowStim') === 'on')) return;
+    e.flowRipple.classList.remove('active');
+    void e.flowRipple.offsetWidth;
+    e.flowRipple.classList.add('active');
   }
 
   function css(prop, val) {
@@ -5158,8 +6089,22 @@ App.UI = (function() {
     e.circleGlow.classList.remove('glow-pause');
     e.circleGlow.classList.remove('glow-complete');
 
-    /* Favorite chips only in IDLE */
+    /* Favorite chips & Quick Reset bar only in IDLE */
     if(App.Favorites && App.Favorites.renderBar) App.Favorites.renderBar();
+    var qrBar = document.getElementById('quick-reset-bar');
+    if(qrBar) qrBar.classList.toggle('hidden', state !== STATES.IDLE);
+
+    /* Visual Time-Timer visibility */
+    if(e.timeTimerWrap) {
+      var showTT = (App.Config.get('timeTimer') === 'on') &&
+                   state !== STATES.IDLE && state !== STATES.SESSION_COMPLETE &&
+                   state !== STATES.SLEEPING && state !== STATES.FOCUSING &&
+                   state !== STATES.BOLT_PREP && state !== STATES.BOLT_HOLD;
+      if(!showTT) e.timeTimerWrap.classList.add('hidden');
+    }
+
+    syncGuideStyle(state);
+    updateGroundingCue(state, App.Session.getBreathCount());
 
     /* Routine stage pill */
     var stagePill = document.getElementById('routine-stage-pill');
@@ -5500,6 +6445,17 @@ App.UI = (function() {
         announce('Sleep mode. Tap the screen to show the end sleep button.');
         break;
 
+      case STATES.FOCUSING:
+        setPhaseColor(COLORS.FOCUSING);
+        css('--phase-duration', '2s');
+        setScale('scale-idle');
+        showOnly([]);
+        e.roundIndicator.textContent = '';
+        setRingProgress(0);
+        makeTappable(false);
+        App.Liquid.set(COLORS.FOCUSING, {mode:'drift', scale:0.4, amp:0.02, speed:0.06, agitation:0.08});
+        break;
+
       case STATES.SESSION_COMPLETE:
         setPhaseColor( COLORS.SESSION_COMPLETE);
         css('--phase-duration', '2s');
@@ -5584,6 +6540,7 @@ App.UI = (function() {
     }
     /* Inhale: ring fills 0→1; Exhale: ring empties 1→0 */
     setRingProgress(isInhale ? progress : 1 - progress);
+    updateGeometricGuide(isInhale ? STATES.BREATHING_IN : STATES.BREATHING_OUT, rawP);
     /* Liquid blob + ambience track the same progress (frame-locked to the timer) */
     App.Liquid.setBreath(isInhale ? progress : 1 - progress);
     App.Ambience.setBreath(isInhale ? progress : 1 - progress);
@@ -5684,7 +6641,12 @@ App.UI = (function() {
   function updatePauseCountdown(elapsed, durationMs) {
     var remaining = Math.max(0, (durationMs - elapsed) / 1000);
     if(e.pauseCountdown) e.pauseCountdown.textContent = remaining.toFixed(1) + 's';
-    setRingProgress(Math.min(1, elapsed / durationMs));
+    var p = durationMs > 0 ? Math.min(1, elapsed / durationMs) : 0;
+    setRingProgress(p);
+    var curSt = App.Session ? App.Session.getState() : '';
+    if(curSt === STATES.PAUSE_AFTER_INHALE || curSt === STATES.PAUSE_AFTER_EXHALE) {
+      updateGeometricGuide(curSt, p);
+    }
   }
 
   function showRoundSummary(s) {
@@ -5893,22 +6855,100 @@ App.UI = (function() {
     if(el) el.classList.add('hidden');
   }
 
-  function updateStreakBadge() {
-    var streak = App.History.getStreak();
-    var countEl = document.getElementById('streak-badge-val') || document.getElementById('streak-count');
-    var btn = document.getElementById('streak-badge-btn');
-    if(countEl) countEl.textContent = streak;
-    if(btn) {
-      btn.title = (streak > 0 ? streak + ' Day Streak' : 'Daily Streak') + ' - Click for Stats';
-      btn.setAttribute('aria-label', streak > 0 ? streak + ' day streak' : 'Current daily streak');
-      if(streak > 0) {
-        btn.classList.add('active-streak');
-        btn.classList.add('streak-active');
+  /* FOCUS MODE plumbing */
+  var focusSighTimer = null;
+  function enterFocus(opts) {
+    opts = opts || {};
+    var ov = document.getElementById('focus-overlay');
+    if(!ov) return;
+    var stepWrap = document.getElementById('focus-step-wrap');
+    var stepTextEl = document.getElementById('focus-step-text');
+    var stepDoneEl = document.getElementById('focus-step-done');
+    if(stepDoneEl) stepDoneEl.checked = false;
+    if(stepWrap && stepTextEl) {
+      if(opts.stepText) {
+        stepTextEl.textContent = opts.stepText;
+        stepWrap.classList.remove('hidden');
       } else {
-        btn.classList.remove('active-streak');
-        btn.classList.remove('streak-active');
+        stepTextEl.textContent = '';
+        stepWrap.classList.add('hidden');
       }
     }
+    var sighEl = document.getElementById('focus-sigh-banner');
+    if(sighEl) sighEl.classList.add('hidden');
+    var soundBtn = document.getElementById('btn-focus-sound');
+    if(soundBtn) {
+      var muted = App.Audio && App.Audio.isMasterMuted && App.Audio.isMasterMuted();
+      var hasAmb = App.Config && (App.Config.get('ambience') !== 'off' || App.Config.get('ambience2') !== 'off');
+      soundBtn.textContent = muted ? 'Sound Off' : (hasAmb ? 'Brown / Ambience' : 'Sound On');
+    }
+    updateFocusTimer(opts.durationSec || 1500, opts.durationSec || 1500, false);
+    ov.classList.remove('hidden');
+    document.body.classList.add('focusing');
+    announce('Focus timer started.');
+  }
+
+  function updateFocusTimer(remSec, totalSec, isPaused) {
+    var disp = document.getElementById('focus-timer-display');
+    var lbl  = document.getElementById('focus-status-label');
+    var ring = document.getElementById('focus-ring-fill');
+    var pBtn = document.getElementById('btn-focus-pause');
+    if(disp) disp.textContent = formatTimeMinSec(Math.max(0, remSec));
+    if(lbl)  lbl.textContent = isPaused ? 'PAUSED' : 'FOCUSING';
+    if(pBtn) pBtn.textContent = isPaused ? 'Resume' : 'Pause';
+    if(ring && totalSec > 0) {
+      var frac = Math.max(0, Math.min(1, remSec / totalSec));
+      ring.style.strokeDashoffset = (e.CIRCUMFERENCE || 552.92) * (1 - frac);
+    }
+  }
+
+  function showFocusSigh() {
+    var sighEl = document.getElementById('focus-sigh-banner');
+    if(!sighEl) return;
+    sighEl.classList.remove('hidden');
+    clearTimeout(focusSighTimer);
+    focusSighTimer = setTimeout(function() {
+      if(sighEl) sighEl.classList.add('hidden');
+    }, 10000);
+  }
+
+  function exitFocus() {
+    clearTimeout(focusSighTimer);
+    focusSighTimer = null;
+    document.body.classList.remove('focusing');
+    var ov = document.getElementById('focus-overlay');
+    if(ov) ov.classList.add('hidden');
+  }
+
+  function updateStreakBadge() {
+    var mode = (App.Config && App.Config.get) ? (App.Config.get('momentumMode') || 'grace') : 'grace';
+    var info = (App.History && App.History.getMomentumInfo) ? App.History.getMomentumInfo() : { classicStreak: 0, graceStreak: 0, graceUsed: false, weeklyDays: 0, weeklyGoal: 4 };
+    var countEl = document.getElementById('streak-badge-val') || document.getElementById('streak-count');
+    var btn = document.getElementById('streak-badge-btn');
+    var flameEl = btn ? btn.querySelector('.streak-flame') : null;
+    if(!btn) return;
+    if(mode === 'hidden') {
+      btn.classList.add('hidden');
+      return;
+    }
+    btn.classList.remove('hidden');
+    if(mode === 'weekly') {
+      if(flameEl) flameEl.textContent = '🌿';
+      if(countEl) countEl.textContent = info.weeklyDays + '/' + info.weeklyGoal + ' wk';
+      btn.title = 'Weekly Rhythm: ' + info.weeklyDays + ' of ' + info.weeklyGoal + ' days this week - Click for Stats';
+      btn.setAttribute('aria-label', info.weeklyDays + ' of ' + info.weeklyGoal + ' days practiced this week');
+      btn.classList.toggle('active-streak', info.weeklyDays > 0);
+      btn.classList.toggle('streak-active', info.weeklyDays > 0);
+      return;
+    }
+    var val = mode === 'classic' ? info.classicStreak : info.graceStreak;
+    if(flameEl) flameEl.textContent = (mode === 'grace' && val === 0) ? '🌱' : '🔥';
+    if(countEl) countEl.textContent = val;
+    var shieldNote = (mode === 'grace' && info.graceUsed) ? ' (🛡️ 1-Day Grace Shield active)' : '';
+    btn.title = (val > 0 ? val + ' Day Streak' : 'Ready to Begin') + shieldNote + ' - Click for Stats';
+    btn.setAttribute('aria-label', val > 0 ? (val + ' day streak' + shieldNote) : 'Start your rhythm');
+    btn.classList.toggle('active-streak', val > 0);
+    btn.classList.toggle('streak-active', val > 0);
   }
 
   function formatTimeMinSec(sec) {
@@ -5967,10 +7007,36 @@ App.UI = (function() {
     var subBreathsEl = document.getElementById('v-sub-breaths');
     if(subBreathsEl) subBreathsEl.textContent = totalBreaths + ' Breaths';
 
+    var momMode = (App.Config && App.Config.get) ? (App.Config.get('momentumMode') || 'grace') : 'grace';
+    var momInfo = (App.History && App.History.getMomentumInfo) ? App.History.getMomentumInfo() : { weeklyDays: 1, weeklyGoal: 4, graceUsed: false };
     var streakEl = document.getElementById('v-val-streak');
-    if(streakEl) streakEl.textContent = '🔥 ' + (data.streak || 1);
     var subStreakEl = document.getElementById('v-sub-streak');
-    if(subStreakEl) subStreakEl.textContent = (data.streak > 1 ? (data.streak + ' Days in a row') : 'Streak started!');
+    if(momMode === 'weekly') {
+      if(streakEl) streakEl.textContent = '🌿 ' + momInfo.weeklyDays + '/' + momInfo.weeklyGoal;
+      if(subStreakEl) subStreakEl.textContent = 'Days this week';
+    } else {
+      var stVal = data.streak || 1;
+      if(streakEl) streakEl.textContent = '🔥 ' + stVal;
+      if(subStreakEl) {
+        subStreakEl.textContent = (stVal > 1 ? (stVal + ' Days' + (momInfo.graceUsed ? ' · 🛡️ Grace' : ' in a row')) : 'Session logged!');
+      }
+    }
+
+    var focusStepInput = document.getElementById('v-focus-step-input');
+    if(focusStepInput) {
+      var storedStep = '';
+      try { storedStep = localStorage.getItem('whm_next_step') || ''; } catch(err) {}
+      focusStepInput.value = data.nextStep || storedStep || '';
+    }
+    var focusWrap = document.getElementById('victory-focus-wrap');
+    if(focusWrap) focusWrap.classList.toggle('focus-suggested', !!data.focusSuggested);
+    var fBrownBtn = document.getElementById('v-focus-brown');
+    if(fBrownBtn && App.Config) {
+      var curA = App.Config.get('ambience');
+      var wantBrown = (curA === 'off' || curA === 'brown');
+      fBrownBtn.classList.toggle('active', wantBrown);
+      fBrownBtn.setAttribute('aria-pressed', wantBrown ? 'true' : 'false');
+    }
 
     var validUrges = (data.urges || []).filter(function(u) { return typeof u === 'number' && u > 0; });
     var co2El = document.getElementById('v-val-co2');
@@ -6125,6 +7191,13 @@ App.UI = (function() {
            refreshIdleTitle:refreshIdleTitle, setStartButton:setStartButton,
            showUrgeMarked:showUrgeMarked, pokeDim:pokeDim,
            enterSleep:enterSleep, exitSleep:exitSleep, peekSleep:peekSleep,
+           enterFocus:enterFocus, updateFocusTimer:updateFocusTimer,
+           showFocusSigh:showFocusSigh, exitFocus:exitFocus,
+           syncGuideStyle:syncGuideStyle, updateGeometricGuide:updateGeometricGuide,
+           updateGroundingCue:updateGroundingCue, updateSessionTimeTimer:updateSessionTimeTimer,
+           showTimeTimerMilestone:showTimeTimerMilestone, showMicroCheckin:showMicroCheckin,
+           setFlowPressing:setFlowPressing, triggerFlowRipple:triggerFlowRipple,
+           computeGeoPoint:computeGeoPoint,
            setupGhostTarget:setupGhostTarget, showGhostOvertaken:showGhostOvertaken,
            hideGhostTarget:hideGhostTarget, showHoldMilestone:showHoldMilestone,
            hideHoldMilestone:hideHoldMilestone, updateFlowIndicator:updateFlowIndicator,
@@ -6213,9 +7286,15 @@ var Stats = (function() {
     var durTxt = s.durationSec
       ? Math.floor(s.durationSec/60) + ':' + String(s.durationSec%60).padStart(2,'0') + ' min' : '–';
     var lines = [];
+    var PRE_LBL = { overwhelmed:'Overwhelmed', stuck:"Can't Start", racing:'Racing Mind', scattered:'Scattered', foggy:'Brain Fog', wired:'Wired' };
+    var FEEL_LBL = { 1:'Calm 😌', 2:'Euphoric ✨', 3:'Energized ⚡', 4:'Focused 🎯', 5:'Dizzy 😵', 6:'Steady ⚓', 7:'Clear 🌤️' };
     lines.push(when + '  ·  ' + (s.preset || 'Custom') + '  ·  '
       + (s.rounds || '–') + ' rounds × ' + (s.breaths || '–') + ' breaths'
       + (s.totalBreaths ? (' (' + s.totalBreaths + ' total)') : '') + '  ·  ' + durTxt);
+    if(s.preState || s.feeling) {
+      var shiftTxt = (s.preState ? (PRE_LBL[s.preState] || s.preState) : 'Session') + ' → ' + (FEEL_LBL[s.feeling] || 'Completed');
+      lines.push('Shift: ' + shiftTxt);
+    }
     if(s.isRoutine && s.stages && s.stages.length) {
       lines.push('Stages: ' + s.stages.map(function(st) {
         return st.label + ' (' + st.breaths + ' br' + (st.bestHold > 0 ? ', ' + Math.round(st.bestHold) + 's' : '') + ')';
@@ -6234,6 +7313,10 @@ var Stats = (function() {
     if(s.sleepSec > 60) {
       var sh = Math.floor(s.sleepSec/3600), sm = Math.floor(s.sleepSec%3600/60);
       lines.push('Slept: ' + (sh ? sh + 'h ' + sm + 'm' : sm + 'm'));
+    }
+    if(s.focusSec >= 60) {
+      var fm = Math.round(s.focusSec / 60);
+      lines.push('Focus block: ' + fm + 'm' + (s.focusStepDone ? ' (Step ✓)' : ''));
     }
     lines.forEach(function(l) { td.appendChild(el('div', '', l)); });
 
@@ -6499,6 +7582,37 @@ var Stats = (function() {
     return wrap;
   }
 
+  function buildStateInsights(allSessions) {
+    var PRE_LBL = { overwhelmed:'Overwhelmed', stuck:"Can't Start", racing:'Racing Mind', scattered:'Scattered', foggy:'Brain Fog', wired:'Wired' };
+    var FEEL_LBL = { 1:'Calm 😌', 2:'Euphoric ✨', 3:'Energized ⚡', 4:'Focused 🎯', 6:'Steady ⚓', 7:'Clear 🌤️' };
+    var rated = (allSessions || []).filter(function(s) { return s && s.feeling && FEEL_LBL[s.feeling]; });
+    var withPre = rated.filter(function(s) { return !!s.preState; });
+    if(!withPre.length && rated.length < 3) return null;
+
+    var counts = {};
+    var source = withPre.length ? withPre : rated;
+    source.forEach(function(s) {
+      var key = (s.preState || 'any') + '|' + (s.preset || 'Custom') + '|' + s.feeling;
+      if(!counts[key]) counts[key] = { pre: s.preState, preset: s.preset || 'Custom', feel: s.feeling, n: 0 };
+      counts[key].n++;
+    });
+    var top = Object.keys(counts).map(function(k) { return counts[k]; }).sort(function(a, b) {
+      return b.n - a.n;
+    }).slice(0, 3);
+    if(!top.length) return null;
+
+    var card = el('div', 'stats-insights-card');
+    card.appendChild(el('div', 'stats-chart-title', 'What Shifts You Fastest'));
+    top.forEach(function(item) {
+      var row = el('div', 'insight-row');
+      var shift = (item.pre ? (PRE_LBL[item.pre] || item.pre) + ' → ' : 'Result: ') + FEEL_LBL[item.feel];
+      row.appendChild(el('span', 'insight-shift', shift));
+      row.appendChild(el('span', 'insight-meta', item.preset + ' (' + item.n + '×)'));
+      card.appendChild(row);
+    });
+    return card;
+  }
+
   var historyFilter = 'all';
   var historyLimit = 15;
 
@@ -6557,7 +7671,8 @@ var Stats = (function() {
       tiles.appendChild(tile(st.avgBest ? Math.round(st.avgBest) + 's' : '–', 'Avg best hold'));
       body.appendChild(tiles);
 
-      /* streak / practice totals */
+      /* streak / momentum / practice totals */
+      var momInfo = App.History.getMomentumInfo ? App.History.getMomentumInfo() : { classicStreak: 0, graceStreak: 0, graceUsed: false, weeklyDays: 0, weeklyGoal: 4 };
       var streak = App.History.getStreak();
       var totalSec = st.all.reduce(function(a, s) { return a + (s.durationSec || 0); }, 0);
       var totalTxt = totalSec >= 3600
@@ -6566,22 +7681,43 @@ var Stats = (function() {
       var weekAgo = Date.now() - 7*864e5;
       var thisWeek = st.all.filter(function(s) { return s.ts >= weekAgo; }).length;
       var tiles2 = el('div', 'stats-summary');
-      tiles2.appendChild(tile(streak + (streak === 1 ? ' day' : ' days'), 'Streak'));
+      tiles2.appendChild(tile(streak + (streak === 1 ? ' day' : ' days') + (momInfo.graceUsed ? ' 🛡️' : ''), 'Momentum'));
       tiles2.appendChild(tile(totalTxt, 'Total practice'));
-      tiles2.appendChild(tile(String(thisWeek), 'This week'));
+      tiles2.appendChild(tile(momInfo.weeklyDays + '/' + momInfo.weeklyGoal + ' d', 'Weekly rhythm (' + thisWeek + '×)'));
       body.appendChild(tiles2);
 
+      var rBar = el('div', 'weekly-rhythm-bar');
+      var rPct = Math.min(100, Math.round((momInfo.weeklyDays / Math.max(1, momInfo.weeklyGoal)) * 100));
+      var rFill = el('div', 'weekly-rhythm-fill');
+      rFill.style.width = rPct + '%';
+      rBar.appendChild(rFill);
+      body.appendChild(rBar);
+
+      var focusSecTotal = st.all.reduce(function(a, s) { return a + (s.focusSec || 0); }, 0);
       var sleepSec = st.all.reduce(function(a, s) { return a + (s.sleepSec || 0); }, 0);
-      if(sleepSec > 0) {
-        var sleepTxt = sleepSec >= 3600
-          ? Math.floor(sleepSec/3600) + 'h ' + Math.round(sleepSec%3600/60) + 'm'
-          : Math.round(sleepSec/60) + 'm';
-        var sleepCount = st.all.filter(function(s) { return (s.sleepSec || 0) > 0; }).length;
+      if(sleepSec > 0 || focusSecTotal > 0) {
         var tiles3 = el('div', 'stats-summary');
-        tiles3.appendChild(tile(sleepTxt, 'Slept'));
-        tiles3.appendChild(tile(String(sleepCount), 'Sleep sessions'));
+        if(focusSecTotal > 0) {
+          var fTxt = focusSecTotal >= 3600
+            ? Math.floor(focusSecTotal/3600) + 'h ' + Math.round(focusSecTotal%3600/60) + 'm'
+            : Math.round(focusSecTotal/60) + 'm';
+          var fCount = st.all.filter(function(s) { return (s.focusSec || 0) >= 60; }).length;
+          tiles3.appendChild(tile(fTxt, 'Focus time'));
+          tiles3.appendChild(tile(String(fCount), 'Focus blocks'));
+        }
+        if(sleepSec > 0) {
+          var sleepTxt = sleepSec >= 3600
+            ? Math.floor(sleepSec/3600) + 'h ' + Math.round(sleepSec%3600/60) + 'm'
+            : Math.round(sleepSec/60) + 'm';
+          var sleepCount = st.all.filter(function(s) { return (s.sleepSec || 0) > 0; }).length;
+          tiles3.appendChild(tile(sleepTxt, 'Slept'));
+          tiles3.appendChild(tile(String(sleepCount), 'Sleep sessions'));
+        }
         body.appendChild(tiles3);
       }
+
+      var insightsCard = buildStateInsights(st.all);
+      if(insightsCard) body.appendChild(insightsCard);
 
       /* 52-Week Consistency Heatmap (F3) */
       body.appendChild(el('div', 'stats-chart-title', '52-Week Practice Consistency'));
@@ -6658,7 +7794,7 @@ var Stats = (function() {
         var th = document.createElement('th'); th.textContent = h; hr.appendChild(th);
       });
       thead.appendChild(hr); table.appendChild(thead);
-      var FEELS = {1:'😌', 2:'✨', 3:'⚡', 4:'🎯', 5:'😵'};
+      var FEELS = {1:'😌', 2:'✨', 3:'⚡', 4:'🎯', 5:'😵', 6:'⚓', 7:'🌤️'};
       var tbody = document.createElement('tbody');
       filtered.slice(0, historyLimit).forEach(function(s) {
         var tr = document.createElement('tr');
@@ -7176,6 +8312,139 @@ App.Steppers = (function() {
   return { init: init };
 })();
 
+/* ======== App.QuickReset (State-First Launcher & Instant SOS) ======== */
+App.QuickReset = (function() {
+  var STEP_SK = 'whm_next_step';
+  var selectedDur = 'auto';
+  var STATE_SPECS = {
+    overwhelmed: { preset: 'adhd_sos', groundingCues: 'somatic', preState: 'overwhelmed' },
+    stuck:       { routineId: 'r:adhd_ignition', preset: 'adhd_fog_lift', preState: 'stuck', focusSuggested: true },
+    racing:      { routineId: 'r:adhd_rumination', preset: 'bhramari', preState: 'racing' },
+    scattered:   { preset: 'adhd_micro_box', guideStyle: 'box', preState: 'scattered', focusSuggested: true },
+    foggy:       { preset: 'adhd_fog_lift', preState: 'foggy', focusSuggested: true },
+    wired:       { preset: 'sleep_winddown', sleepMode: 'on', preState: 'wired' }
+  };
+
+  function syncLowStimPill() {
+    var btn = document.getElementById('qr-low-stim-toggle');
+    if(!btn || !App.Config) return;
+    var on = App.Config.get('lowStim') === 'on';
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  function setDuration(dur) {
+    selectedDur = dur || 'auto';
+    document.querySelectorAll('.qr-dur-btn').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-qr-dur') === selectedDur);
+    });
+  }
+
+  function open() {
+    var dlg = document.getElementById('quick-reset-dialog');
+    if(!dlg) return;
+    syncLowStimPill();
+    var stepEl = document.getElementById('qr-next-step');
+    if(stepEl) {
+      try { stepEl.value = localStorage.getItem(STEP_SK) || ''; } catch(e) {}
+    }
+    if(typeof dlg.showModal === 'function') {
+      if(!dlg.open) dlg.showModal();
+    } else {
+      dlg.open = true;
+    }
+  }
+
+  function close() {
+    var dlg = document.getElementById('quick-reset-dialog');
+    if(!dlg) return;
+    if(typeof dlg.close === 'function') {
+      if(dlg.open) dlg.close();
+    } else {
+      dlg.open = false;
+    }
+  }
+
+  function launchState(stateKey, opts) {
+    opts = opts || {};
+    var base = STATE_SPECS[stateKey] || STATE_SPECS.overwhelmed;
+    var spec = Object.assign({}, base);
+    var dur = opts.duration || selectedDur;
+    if(dur === 'just5') {
+      spec.routineId = null;
+      spec.microCheckin = true;
+      if(!spec.preset) spec.preset = 'adhd_just_five';
+    } else if(dur !== 'auto' && Number(dur) > 0) {
+      spec.routineId = null;
+      spec.durationSec = Number(dur);
+    }
+    var stepEl = document.getElementById('qr-next-step');
+    var stepVal = (opts.nextStep !== undefined ? opts.nextStep : (stepEl ? stepEl.value : '')).trim();
+    try {
+      if(stepVal) localStorage.setItem(STEP_SK, stepVal);
+      else localStorage.removeItem(STEP_SK);
+    } catch(e) {}
+    spec.nextStep = stepVal;
+    close();
+    if(App.Session && App.Session.startQuickReset) {
+      App.Session.startQuickReset(spec);
+    }
+  }
+
+  function launchInstantSOS() {
+    launchState('overwhelmed', { duration: 'auto' });
+  }
+
+  function init() {
+    var openBtn = document.getElementById('btn-quick-reset');
+    var sosBtn  = document.getElementById('btn-sos-instant');
+    var closeBtn = document.getElementById('qr-close-btn');
+    var lsBtn   = document.getElementById('qr-low-stim-toggle');
+    var dlg     = document.getElementById('quick-reset-dialog');
+
+    if(openBtn) openBtn.addEventListener('click', open);
+    if(sosBtn)  sosBtn.addEventListener('click', launchInstantSOS);
+    if(closeBtn) closeBtn.addEventListener('click', close);
+    if(lsBtn) {
+      lsBtn.addEventListener('click', function() {
+        var next = App.Config.get('lowStim') === 'on' ? 'off' : 'on';
+        App.Config.set('lowStim', next);
+        App.Config.save();
+        var sel = document.getElementById('cfg-low-stim');
+        if(sel) sel.value = next;
+        if(App.Theme && App.Theme.applyLowStim) App.Theme.applyLowStim(next);
+        if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+        syncLowStimPill();
+      });
+    }
+    document.querySelectorAll('.qr-dur-btn').forEach(function(b) {
+      b.addEventListener('click', function() {
+        setDuration(b.getAttribute('data-qr-dur'));
+      });
+    });
+    document.querySelectorAll('.qr-state-card').forEach(function(card) {
+      card.addEventListener('click', function() {
+        launchState(card.getAttribute('data-qr-state'));
+      });
+    });
+    if(dlg && typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+      var pressedOutside = false;
+      var outside = function(ev) {
+        var r = dlg.getBoundingClientRect();
+        return ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom;
+      };
+      dlg.addEventListener('pointerdown', function(ev) { pressedOutside = outside(ev); });
+      dlg.addEventListener('pointerup', function(ev) { if(pressedOutside && outside(ev)) close(); });
+    }
+  }
+
+  return {
+    init: init, open: open, close: close,
+    launchState: launchState, launchInstantSOS: launchInstantSOS,
+    setDuration: setDuration, getSelectedDuration: function() { return selectedDur; }
+  };
+})();
+
 /* ======== MAIN INIT ======== */
 document.addEventListener('DOMContentLoaded', function() {
   App.Config.load();
@@ -7193,6 +8462,7 @@ document.addEventListener('DOMContentLoaded', function() {
   Stats.init();
   App.SettingsDrawer.init();
   App.Steppers.init();
+  if(App.QuickReset && App.QuickReset.init) App.QuickReset.init();
   initDisclaimer();
 
   /* Prime audio + decode voice clips on the first user gesture */
@@ -7210,19 +8480,35 @@ document.addEventListener('DOMContentLoaded', function() {
   ['cfg-breaths','cfg-breath-step','cfg-hold-start','cfg-hold-incr','cfg-rounds','cfg-inhale','cfg-exhale',
    'cfg-pause-inhale','cfg-pause-exhale','cfg-recovery-hold','cfg-ramp','cfg-hold-mode','cfg-breath-style',
    'cfg-voice','cfg-vibration','cfg-ambience','cfg-ambience2','cfg-pacer','cfg-material','cfg-palette',
-   'cfg-fullscreen','cfg-autodim','cfg-sleep','cfg-night-oled','cfg-flow']
+   'cfg-fullscreen','cfg-autodim','cfg-sleep','cfg-night-oled','cfg-flow',
+   'cfg-guide-style','cfg-low-stim','cfg-grounding','cfg-time-timer',
+   'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal']
     .forEach(function(id) {
       var el = document.getElementById(id);
       if(el) el.addEventListener('change', function() {
-        if(id !== 'cfg-palette' && id !== 'cfg-material' && id !== 'cfg-ambience' && id !== 'cfg-ambience2' &&
-           id !== 'cfg-voice' && id !== 'cfg-vibration' && id !== 'cfg-pacer' && id !== 'cfg-fullscreen' &&
-           id !== 'cfg-autodim' && id !== 'cfg-sleep' && id !== 'cfg-night-oled' && id !== 'cfg-flow') {
+        var liveIds = ['cfg-palette','cfg-material','cfg-ambience','cfg-ambience2','cfg-voice','cfg-vibration',
+                       'cfg-pacer','cfg-fullscreen','cfg-autodim','cfg-sleep','cfg-night-oled','cfg-flow',
+                       'cfg-guide-style','cfg-low-stim','cfg-grounding','cfg-time-timer',
+                       'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal'];
+        if(liveIds.indexOf(id) === -1) {
           if(App.Routines && App.Routines.clearActive) App.Routines.clearActive(true);
         }
         App.Config.readFromInputs();
         App.Config.save();
         if(id === 'cfg-palette' && App.Theme && App.Theme.applyPalette) {
           App.Theme.applyPalette(App.Config.get('palette'));
+        }
+        if(id === 'cfg-low-stim' && App.Theme && App.Theme.applyLowStim) {
+          App.Theme.applyLowStim(App.Config.get('lowStim'));
+        }
+        if(id === 'cfg-guide-style' || id === 'cfg-low-stim') {
+          if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+        }
+        if(id === 'cfg-grounding' && App.UI && App.UI.updateGroundingCue) {
+          App.UI.updateGroundingCue(App.Session.getState(), App.Session.getBreathCount());
+        }
+        if(id === 'cfg-momentum-mode' || id === 'cfg-weekly-goal') {
+          if(App.UI && App.UI.updateStreakBadge) App.UI.updateStreakBadge();
         }
         App.Presets.updateSelect();
         App.Ambience.sync();
@@ -7234,6 +8520,100 @@ document.addEventListener('DOMContentLoaded', function() {
         }
       });
     });
+
+  /* Time-budget duration shortcut chips in Pattern panel */
+  document.querySelectorAll('.duration-chip-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var sec = Number(btn.getAttribute('data-sec'));
+      if(!sec || !App.Config.applyTimeBudget) return;
+      if(App.Routines && App.Routines.clearActive) App.Routines.clearActive(true);
+      App.Config.applyTimeBudget(sec);
+      App.Presets.updateSelect();
+      if(App.SettingsDrawer) {
+        App.SettingsDrawer.updateSummaryPill();
+        App.SettingsDrawer.updatePresetBadge();
+      }
+    });
+  });
+
+  /* 5-Breath Foot-in-the-Door Check-in Bar */
+  var mcContinueBtn = document.getElementById('btn-mc-continue');
+  var mcWinBtn = document.getElementById('btn-mc-win');
+  if(mcContinueBtn) {
+    mcContinueBtn.addEventListener('click', function() {
+      App.Session.continueMicroCheckin();
+    });
+  }
+  if(mcWinBtn) {
+    mcWinBtn.addEventListener('click', function() {
+      App.Session.finishAndSave();
+    });
+  }
+
+  /* Victory Focus Bridge & Focus Timer Overlay controls */
+  var selectedFocusMin = 25;
+  document.querySelectorAll('.v-focus-dur-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      selectedFocusMin = Number(btn.getAttribute('data-fmin')) || 25;
+      document.querySelectorAll('.v-focus-dur-btn').forEach(function(b) {
+        b.classList.toggle('active', b === btn);
+      });
+    });
+  });
+  var vFocusBrownBtn = document.getElementById('v-focus-brown');
+  if(vFocusBrownBtn) {
+    vFocusBrownBtn.addEventListener('click', function() {
+      var next = !vFocusBrownBtn.classList.contains('active');
+      vFocusBrownBtn.classList.toggle('active', next);
+      vFocusBrownBtn.setAttribute('aria-pressed', next ? 'true' : 'false');
+    });
+  }
+  var startFocusBtn = document.getElementById('btn-start-focus');
+  if(startFocusBtn) {
+    startFocusBtn.addEventListener('click', function() {
+      var stepInp = document.getElementById('v-focus-step-input');
+      var sighSel = document.getElementById('v-focus-sigh');
+      var stepVal = stepInp ? stepInp.value.trim() : '';
+      try {
+        if(stepVal) localStorage.setItem('whm_next_step', stepVal);
+        else localStorage.removeItem('whm_next_step');
+      } catch(e) {}
+      App.Session.startFocus({
+        durationMin: selectedFocusMin,
+        stepText: stepVal,
+        sighIntervalMin: sighSel ? Number(sighSel.value) : 15,
+        useBrownNoise: vFocusBrownBtn ? vFocusBrownBtn.classList.contains('active') : true
+      });
+    });
+  }
+  var fPauseBtn = document.getElementById('btn-focus-pause');
+  if(fPauseBtn) {
+    fPauseBtn.addEventListener('click', function() {
+      if(App.Session.isFocusPaused()) App.Session.resumeFocus();
+      else App.Session.pauseFocus();
+    });
+  }
+  var fSoundBtn = document.getElementById('btn-focus-sound');
+  if(fSoundBtn) {
+    fSoundBtn.addEventListener('click', function() {
+      var nextMute = !App.Audio.isMasterMuted();
+      App.Audio.setMasterMute(nextMute);
+      if(typeof syncQuickSoundUI === 'function') syncQuickSoundUI();
+      fSoundBtn.textContent = nextMute ? 'Sound Off' : 'Brown / Ambience';
+    });
+  }
+  var fExtendBtn = document.getElementById('btn-focus-extend');
+  if(fExtendBtn) {
+    fExtendBtn.addEventListener('click', function() {
+      App.Session.extendFocus(300);
+    });
+  }
+  var fEndBtn = document.getElementById('btn-focus-end');
+  if(fEndBtn) {
+    fEndBtn.addEventListener('click', function() {
+      App.Session.endFocus(false);
+    });
+  }
   /* Volume sliders apply live while dragging */
   ['cfg-vol-voice','cfg-vol-cues','cfg-vol-amb','cfg-vol-amb2'].forEach(function(id) {
     var el = document.getElementById(id);
@@ -7667,6 +9047,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if(victoryOverlay && !victoryOverlay.classList.contains('hidden')) return true;
     var dlg = document.getElementById('app-confirm-dialog');
     if(dlg && dlg.open) return true;
+    var qrDlg = document.getElementById('quick-reset-dialog');
+    if(qrDlg && qrDlg.open) return true;
     return false;
   }
 
@@ -7675,6 +9057,8 @@ document.addEventListener('DOMContentLoaded', function() {
     if(ev.key === 'Escape') {
       var dlg = document.getElementById('app-confirm-dialog');
       if(dlg && dlg.open) return;
+      var qrDlg = document.getElementById('quick-reset-dialog');
+      if(qrDlg && qrDlg.open) { App.QuickReset.close(); return; }
       var discOv = document.getElementById('disclaimer-overlay');
       if(discOv && !discOv.classList.contains('hidden')) {
         var discBtn = document.getElementById('dismiss-disclaimer');
@@ -7688,6 +9072,7 @@ document.addEventListener('DOMContentLoaded', function() {
       var boltOv = document.getElementById('bolt-overlay');
       if(boltOv && !boltOv.classList.contains('hidden')) { App.UI.hideBoltModal(); return; }
       if(victoryOverlay && !victoryOverlay.classList.contains('hidden')) { App.UI.hideVictoryModal(); return; }
+      if(st === STATES.FOCUSING) { App.Session.endFocus(false); return; }
       if(st !== STATES.IDLE) App.Session.reset();
       return;
     }
@@ -7709,6 +9094,11 @@ document.addEventListener('DOMContentLoaded', function() {
         if(!ev.repeat) App.Session.resume();
       } else if(st === STATES.SLEEPING) {
         if(!ev.repeat) App.UI.peekSleep();
+      } else if(st === STATES.FOCUSING) {
+        if(!ev.repeat) {
+          if(App.Session.isFocusPaused()) App.Session.resumeFocus();
+          else App.Session.pauseFocus();
+        }
       } else if(st === STATES.BREATHING_IN || st === STATES.BREATHING_OUT) {
         if(App.Config.get('flowMode') === 'on') {
           if(ev.repeat) return;

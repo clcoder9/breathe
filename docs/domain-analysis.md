@@ -1,15 +1,15 @@
 # Domain Analysis: Pranayama & Evidence-Based Breathwork Protocols
 
 **Document Type:** Business Domain Analysis
-**Version:** 3.0
-**Date:** 2026-11-25
+**Version:** 4.0
+**Date:** 2026-12-18
 **Purpose:** Physiological and functional foundation for the guided breathwork web application
 
 ---
 
 ## 1. Domain Overview
 
-The application supports 11 core evidence-based breathwork protocols, a 7-Day Guided Journey, Apnea Tables, Multi-Phase Routines, BOLT CO₂ Tolerance testing, and BLE Heart Rate / HRV Diving-Reflex biofeedback:
+The application supports 15 core evidence-based & neuro-inclusive breathwork protocols (including 4 ADHD quick-reset presets), a 7-Day Guided Journey, Apnea Tables, Multi-Phase Routines (including 3 ADHD regulation chains), a post-breath Focus Bridge (`FOCUSING`), BOLT CO₂ Tolerance testing, and BLE Heart Rate / HRV Diving-Reflex biofeedback:
 
 1. **Pranayama / Wim Hof Method (WHM)** & **Quick Energize** — Rhythmic hyperventilation followed by empty-lung breath retention (`HOLD`) and recovery breath (`RECOVERY_HOLD`).
 2. **Kapalabhati (Breath of Fire)** — Rapid `1.0 Hz` active abdominal pump exhales (`0.4s` crisp exhale + `0.6s` passive recoil inhale) followed by retention and recovery.
@@ -37,6 +37,15 @@ The application supports 11 core evidence-based breathwork protocols, a 7-Day Gu
 | **Coherent Breathing** | `5.5s` | `0s` | `5.5s` | `0s` | `0s` | `standard` |
 | **Physiological Sigh** | `3.5s` | `0s` | `6.5s` | `1.0s` | `0s` | `doubleInhale` |
 | **Nadi Shodhana** | `4.0s` | `4.0s` | `4.0s` | `0s` | `0s` | `alternateNostril` |
+| **90s SOS Sigh Brake (`adhd_sos`)** | `3.5s` | `0s` | `6.5s` | `1.0s` | `0s` | `doubleInhale` (8×) |
+| **2m Micro-Box Focus (`adhd_micro_box`)** | `4.0s` | `4.0s` | `4.0s` | `4.0s` | `0s` | `standard` (8×) |
+| **Brain-Fog Ignition (`adhd_fog_lift`)** | `1.5s` | `0s` | `1.5s` | `0s` | `0s` | `standard` (`speedup`, 24×) |
+| **Just 5 Breaths (`adhd_just_five`)** | `4.0s` | `0s` | `6.0s` | `0s` | `0s` | `standard` (5×) |
+
+### 2.1 ADHD & Neuro-Inclusive Regulation Foundations
+- **Initiation Friction & Decision Freeze:** State-first Quick Reset launcher (*Overwhelmed*, *Can't Start*, *Racing Mind*, *Scattered*, *Brain Fog*, *Wired*), 1-tap `SOS 90s`, and a `5 Breaths` Foot-in-the-Door checkpoint (`Keep Going (+10)` vs. `Done — Count Win`).
+- **Time Blindness & Screen Apnea:** Time-budget shortcuts (`1m`–`5m`), a shrinking Visual Time-Timer bar with 50%/75% cues, and a post-session `FOCUSING` timer with optional 10–20m Micro-Sigh posture resets.
+- **Sensory Regulation & Anti-Shame Momentum:** Procedural offline Brown/Pink/Green noise, bilateral stereo pacing, geometric path tracers (`box`, `triangle`, `infinity`), Low-Stimulation mode (`data-low-stim="on"`), exhale grounding cues, and a 1-day Grace Shield / Weekly Rhythm consistency tracker.
 
 ---
 

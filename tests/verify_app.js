@@ -1003,4 +1003,225 @@ assert.strictEqual(tabNextBtn.hidden, true, 'Tab scroll next button must hide wh
 App.SettingsDrawer.close();
 
 console.log('✓ All v3.1 regression tests verified.');
+
+// 15. v4.0 ADHD & Neuro-Inclusive Feature Suite
+console.log('--- v4.0 ADHD & Neuro-Inclusive Suite ---');
+
+// 15a. Static HTML/CSS/SW v4.0 checks
+assert(swCode.includes("CACHE_NAME = 'pranayama-v40'"), 'sw.js must use pranayama-v40 cache');
+assert(html.includes('id="quick-reset-dialog"'), 'HTML must include #quick-reset-dialog');
+assert(html.includes('id="focus-overlay"'), 'HTML must include #focus-overlay');
+assert(html.includes('id="session-time-timer"'), 'HTML must include #session-time-timer');
+assert(html.includes('id="geo-guide-group"'), 'HTML must include #geo-guide-group');
+assert(html.includes('id="micro-checkin-bar"'), 'HTML must include #micro-checkin-bar');
+assert(css.includes('dialog#quick-reset-dialog[open]'), 'CSS must scope dialog[open] rather than unconditional display');
+assert(css.includes('html[data-low-stim="on"]'), 'CSS must style Low-Stimulation mode');
+
+// 15b. ADHD Presets & Routines + Time Budget
+['adhd_sos', 'adhd_micro_box', 'adhd_fog_lift', 'adhd_just_five'].forEach(pId => {
+  App.Presets.apply(pId);
+  assert.strictEqual(App.Presets.detectPreset(), pId, 'detectPreset must recognize ' + pId + ' without collision');
+});
+assert(App.Routines.get('r:adhd_ignition'), 'r:adhd_ignition routine must exist');
+assert(App.Routines.get('r:adhd_rumination'), 'r:adhd_rumination routine must exist');
+assert(App.Routines.get('r:adhd_task_switch'), 'r:adhd_task_switch routine must exist');
+
+App.Presets.apply('box');
+const computed2m = App.Config.applyTimeBudget(120);
+assert(computed2m >= 6 && computed2m <= 9, 'applyTimeBudget(120) for Box (16s cycle) must size ~7-8 breaths');
+
+// 15c. Quick Reset Dialog, Instant SOS & Non-Destructive Config Snapshot
+localStorage.removeItem('whm_history');
+localStorage.removeItem('whm_achievements');
+App.Presets.apply('pranayama');
+App.Config.set('groundingCues', 'off');
+App.QuickReset.open();
+assert.strictEqual(elementsById['quick-reset-dialog'].open, true, 'App.QuickReset.open must open dialog');
+App.QuickReset.close();
+assert.strictEqual(elementsById['quick-reset-dialog'].open, false, 'App.QuickReset.close must close dialog');
+
+// Launch Instant SOS (overwhelmed -> adhd_sos + temporary somatic grounding)
+elementsById['btn-sos-instant'].click();
+assert.strictEqual(App.Session.getState(), STATES.GET_READY, 'Instant SOS must start session');
+assert(elementsById['quick-reset-bar'].classList.contains('hidden'), 'Quick Reset bar must hide during active session');
+stepTimer(3500); // -> BREATHING_IN
+stepTimer(3600); // -> BREATHING_OUT
+assert.strictEqual(App.Config.get('groundingCues'), 'somatic', 'SOS must temporarily enable somatic grounding cues');
+assert(!elementsById['grounding-cue'].classList.contains('hidden'), 'Exhale grounding cue must show during BREATHING_OUT');
+assert(!elementsById['session-time-timer'].classList.contains('hidden'), 'Visual Time-Timer must show during active session');
+App.Session.reset();
+assert.strictEqual(App.Config.get('groundingCues'), 'off', 'Resetting SOS must restore original groundingCues');
+assert.strictEqual(App.Presets.detectPreset(), 'pranayama', 'Resetting SOS must restore original Pranayama preset');
+
+// 15d. 5-Breath Foot-in-the-Door Check-in ("Just 5 Breaths")
+App.QuickReset.launchState('scattered', { duration: 'just5', nextStep: 'Write intro paragraph' });
+stepTimer(3500); // GET_READY -> BREATHING_IN (1)
+for (let b = 0; b < 5; b++) {
+  stepTimer(4100); // -> PAUSE_AFTER_INHALE
+  stepTimer(4100); // -> BREATHING_OUT
+  stepTimer(4100); // -> PAUSE_AFTER_EXHALE or triggerMicroCheckin on breath 5
+  if (b < 4) stepTimer(4100); // -> next BREATHING_IN
+}
+assert.strictEqual(App.Session.getState(), STATES.PAUSED, '5-breath mode must pause cleanly after 5th exhale');
+assert(!elementsById['micro-checkin-bar'].classList.contains('hidden'), '#micro-checkin-bar must be visible at 5-breath checkpoint');
+// Click "Keep Going (+10)"
+elementsById['btn-mc-continue'].click();
+assert(elementsById['micro-checkin-bar'].classList.contains('hidden'), '#micro-checkin-bar must hide after continuing');
+assert.strictEqual(App.Session.getState(), STATES.BREATHING_IN, 'Continuing from checkpoint must enter Breath 6 BREATHING_IN');
+assert.strictEqual(App.Session.getBreathCount(), 6, 'Breath count must advance to 6');
+// Finish & Save counts as a win
+App.Session.finishAndSave();
+assert.strictEqual(App.Session.getState(), STATES.SESSION_COMPLETE, 'finishAndSave after checkpoint must complete session');
+const sosHist = App.History.stats().all;
+assert.strictEqual(sosHist[0].preState, 'scattered', 'History entry must persist preState');
+assert.strictEqual(elementsById['v-focus-step-input'].value, 'Write intro paragraph', 'Victory Focus Bridge must pre-fill saved next step');
+
+// 15e. Procedural Noise (Brown, Pink, Green) with ZERO network fetches + Bilateral + Focus Pulse
+fetchedUrls.length = 0;
+['brown', 'pink', 'green'].forEach(noiseType => {
+  App.Config.set('ambience', noiseType);
+  assert.strictEqual(App.Ambience.preview(noiseType), true, 'Preview must support procedural ' + noiseType + ' noise');
+  App.Ambience.stopPreview();
+});
+App.Presets.apply('coherent');
+App.Config.set('ambience', 'brown');
+App.Config.set('bilateralAudio', 'focus');
+App.Config.set('focusPulse', 'alpha');
+App.Config.populateInputs();
+App.Session.start();
+const gainBeforeNoise = activeGainParams.reduce((acc, g) => acc + g._calls.filter(c => c.fn === 'setTargetAtTime').length, 0);
+App.Config.set('volAmbience', 40);
+App.Ambience.applyVolume();
+const gainAfterNoise = activeGainParams.reduce((acc, g) => acc + g._calls.filter(c => c.fn === 'setTargetAtTime').length, 0);
+assert(gainAfterNoise > gainBeforeNoise, 'Procedural Brown Noise applyVolume must use setTargetAtTime');
+assert.strictEqual(fetchedUrls.length, 0, 'Procedural Brown/Pink/Green noise must NEVER trigger fetch()');
+App.Session.reset();
+App.Config.set('ambience', 'off');
+App.Config.set('bilateralAudio', 'off');
+App.Config.set('focusPulse', 'off');
+App.Config.populateInputs();
+
+// 15f. Geometric Path Tracer, Fidget Flow & Pocket Haptics
+App.Presets.apply('adhd_micro_box');
+App.Config.set('guideStyle', 'box');
+App.UI.syncGuideStyle(STATES.BREATHING_IN);
+assert(elementsById['circle-wrapper'].classList.contains('guide-geo'), 'Box guide must apply .guide-geo');
+assert(!elementsById['geo-guide-group'].classList.contains('hidden'), 'Box guide must unhide #geo-guide-group');
+const geoPt = App.UI.computeGeoPoint('box', STATES.BREATHING_IN, 0.5, App.Config);
+assert(geoPt.x === 28 && geoPt.y < 172 && geoPt.y > 28, 'Box inhale midpoint must trace left edge upward');
+const triPt = App.UI.computeGeoPoint('triangle', STATES.BREATHING_IN, 0.5, App.Config);
+assert(triPt.x > 30 && triPt.x < 100 && triPt.y < 164, 'Triangle inhale midpoint must trace left-up edge');
+const infPt = App.UI.computeGeoPoint('infinity', STATES.BREATHING_IN, 0.5, App.Config);
+assert(infPt.x < 100, 'Infinity inhale midpoint must trace left loop');
+
+App.Config.set('flowMode', 'on');
+App.Session.onFlowPointerDown();
+assert(elementsById['circle-wrapper'].classList.contains('flow-pressing'), 'Fidget Flow pointerdown must apply .flow-pressing');
+App.Session.onFlowPointerUp();
+assert(!elementsById['circle-wrapper'].classList.contains('flow-pressing'), 'Fidget Flow pointerup must remove .flow-pressing');
+App.Config.set('flowMode', 'off');
+
+App.Config.set('vibration', 'pocket');
+App.Haptics.inhale();
+App.Haptics.exhale();
+App.Haptics.focusNudge();
+App.Config.set('vibration', 'on');
+App.Config.set('guideStyle', 'orb');
+App.UI.syncGuideStyle(STATES.IDLE);
+
+// 15g. Breathe -> Focus Bridge & Post-Session FOCUSING State
+App.UI.hideVictoryModal();
+App.Config.set('ambience', 'off');
+App.Config.set('ambience2', 'off');
+App.Session.startFocus({ durationMin: 25, stepText: 'Draft API spec', sighIntervalMin: 15, useBrownNoise: true });
+assert.strictEqual(App.Session.getState(), STATES.FOCUSING, 'startFocus must enter STATES.FOCUSING');
+assert(!elementsById['focus-overlay'].classList.contains('hidden'), '#focus-overlay must be visible during FOCUSING');
+assert.strictEqual(elementsById['focus-step-text'].textContent, 'Draft API spec', 'Pinned step must render in focus overlay');
+assert.strictEqual(App.Config.get('ambience'), 'brown', 'Focus mode with useBrownNoise must enable Brown Noise when ambience is off');
+
+flushTimeouts(65000); // Advance 65 seconds of focus
+App.Session.pauseFocus();
+assert.strictEqual(App.Session.isFocusPaused(), true, 'pauseFocus must pause focus timer');
+App.Session.resumeFocus();
+assert.strictEqual(App.Session.isFocusPaused(), false, 'resumeFocus must resume focus timer');
+elementsById['focus-step-done'].checked = true;
+App.Session.endFocus(true);
+assert.strictEqual(App.Session.getState(), STATES.IDLE, 'endFocus must return to IDLE');
+assert(elementsById['focus-overlay'].classList.contains('hidden'), '#focus-overlay must hide after endFocus');
+assert.strictEqual(App.Config.get('ambience'), 'off', 'endFocus must restore temporary Brown Noise back to off');
+const focusHist = App.History.stats().all;
+assert(focusHist[focusHist.length - 1].focusSec >= 60, 'History must record focusSec from completed Focus block');
+assert.strictEqual(focusHist[focusHist.length - 1].focusStepDone, true, 'History must record focusStepDone');
+assert(App.Achievements.isUnlocked('focus_block'), '60s+ focus block must unlock focus_block badge');
+
+// 15h. Low-Stimulation Mode (Toast Suppression + data-low-stim)
+App.Config.set('lowStim', 'on');
+App.Theme.applyLowStim('on');
+assert.strictEqual(document.documentElement.getAttribute('data-low-stim'), 'on', 'applyLowStim("on") must set data-low-stim="on"');
+elementsById['achievement-toast'].classList.add('hidden');
+App.Achievements.unlock('sos_calm');
+assert(App.Achievements.isUnlocked('sos_calm'), 'Low-Stim must still persist unlocked achievement');
+assert(elementsById['achievement-toast'].classList.contains('hidden'), 'Low-Stim must suppress achievement popup toast');
+App.Config.set('lowStim', 'off');
+App.Theme.applyLowStim('off');
+
+// 15i. Compassionate Momentum (1-Day Grace Shield vs 2-Day Break + Weekly Rhythm + Insights + Backup v5)
+localStorage.removeItem('whm_history');
+const noonToday = new Date();
+noonToday.setHours(12, 0, 0, 0);
+const dayMs = 86400000;
+// Practice today, skip yesterday (1-day gap!), practice 2 days ago and 3 days ago
+App.History.record({ ts: noonToday.getTime() - 3 * dayMs, rounds: 1, holds: [], preset: '90s SOS Sigh Brake', preState: 'overwhelmed', feeling: 1 });
+App.History.record({ ts: noonToday.getTime() - 2 * dayMs, rounds: 1, holds: [], preset: '90s SOS Sigh Brake', preState: 'overwhelmed', feeling: 1 });
+App.History.record({ ts: noonToday.getTime(), rounds: 1, holds: [], preset: '2m Micro-Box Focus', preState: 'scattered', feeling: 4 });
+
+const mom = App.History.getMomentumInfo();
+assert.strictEqual(mom.classicStreak, 1, 'Classic streak must be 1 when yesterday was missed');
+assert.strictEqual(mom.graceStreak, 3, 'Grace streak must bridge 1 missed day to preserve 3-day momentum');
+assert.strictEqual(mom.graceUsed, true, 'graceUsed must be true when 1-day shield is active');
+assert.strictEqual(mom.weeklyDays, 3, 'weeklyDays must count 3 unique days in last 7 days');
+
+App.Config.set('momentumMode', 'weekly');
+App.UI.updateStreakBadge();
+assert(elementsById['streak-badge-val'].textContent.includes('/4 wk'), 'Weekly momentum mode must display N/Goal wk in header badge');
+App.Config.set('momentumMode', 'hidden');
+App.UI.updateStreakBadge();
+assert(elementsById['streak-badge-btn'].classList.contains('hidden'), 'Hidden momentum mode must hide header badge');
+App.Config.set('momentumMode', 'grace');
+App.UI.updateStreakBadge();
+
+elementsById['stats-toggle'].click();
+assert(elementsById['stats-body'].innerHTML.includes('What Shifts You Fastest'), 'Stats must render What Shifts You Fastest insights card');
+elementsById['stats-close'].click();
+
+// 2 consecutive missed days must break Grace Streak
+localStorage.removeItem('whm_history');
+App.History.record({ ts: noonToday.getTime() - 3 * dayMs, rounds: 1, holds: [], preset: '2m Micro-Box Focus' });
+App.History.record({ ts: noonToday.getTime(), rounds: 1, holds: [], preset: '2m Micro-Box Focus' });
+const momBreak = App.History.getMomentumInfo();
+assert.strictEqual(momBreak.graceStreak, 1, '2 consecutive missed days must break Grace Streak back to 1');
+assert.strictEqual(momBreak.graceUsed, false, 'graceUsed must be false when 2-day gap breaks streak');
+
+// Backup v5 import preserves preState, focusSec, focusStepDone & v4.0 config
+const v5ImportRes = App.History.importData(JSON.stringify({
+  version: 5,
+  history: [{ ts: noonToday.getTime() - 1000, rounds: 1, holds: [], preset: '90s SOS Sigh Brake', preState: 'overwhelmed', feeling: 6, focusSec: 900, focusStepDone: true }],
+  config: { lowStim: 'on', guideStyle: 'triangle', momentumMode: 'weekly', weeklyGoal: 5 }
+}), 'replace');
+assert(v5ImportRes.success, 'Backup v5 import must succeed');
+assert.strictEqual(App.History.stats().all[0].preState, 'overwhelmed', 'Backup v5 must preserve preState');
+assert.strictEqual(App.History.stats().all[0].focusSec, 900, 'Backup v5 must preserve focusSec');
+assert.strictEqual(App.History.stats().all[0].focusStepDone, true, 'Backup v5 must preserve focusStepDone');
+assert.strictEqual(App.Config.get('guideStyle'), 'triangle', 'Backup v5 must restore v4.0 guideStyle');
+assert.strictEqual(App.Config.get('weeklyGoal'), 5, 'Backup v5 must restore v4.0 weeklyGoal');
+// Reset v4.0 test toggles back to clean defaults
+App.Config.set('lowStim', 'off');
+App.Config.set('guideStyle', 'orb');
+App.Config.set('momentumMode', 'grace');
+App.Config.set('weeklyGoal', 4);
+App.Theme.applyLowStim('off');
+App.UI.syncGuideStyle(STATES.IDLE);
+App.UI.updateStreakBadge();
+
+console.log('✓ v4.0 ADHD & Neuro-Inclusive Suite verified.');
 console.log('\nALL TESTS PASSED SUCCESSFULLY!');

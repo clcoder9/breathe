@@ -1,8 +1,8 @@
 # Pranayama Breathing Exercise — Requirements Analysis
 
 **Document ID:** REQ-WHM-003
-**Version:** 3.0
-**Date:** 2026-11-25
+**Version:** 4.0
+**Date:** 2026-12-18
 
 ---
 
@@ -12,7 +12,7 @@
 A client-side, single-file Progressive Web Application (`index.html` + `sw.js`) that guides users through Pranayama (Wim Hof Method), Quick Energize, Kapalabhati (Breath of Fire), Bhramari (Humming Bee), Coherent Breathing, Physiological Sigh, Nadi Shodhana (Alternate Nostril), Box Breathing, 4-7-8, A52, Sleep Wind-Down, 7-Day Guided Journey, and Apnea Tables—complete with a Multi-Phase Routine Sequencer, guided BOLT (CO₂ tolerance) test, Web Bluetooth HR & HRV biofeedback, 3D liquid-metal visualization, dual-layer ambient soundscapes, and local progress analytics.
 
 ### Goals
-- **G-01**: Deliver an offline-first single-file HTML application (`pranayama-v30`) with zero external runtime network dependencies.
+- **G-01**: Deliver an offline-first single-file HTML application (`pranayama-v40`) with zero external runtime network dependencies.
 - **G-02**: Guide users through configurable protocols and chained multi-phase routines with synchronized 3D/SVG visuals, 20 offline neural TTS clips, stereo breath pacers, humming pitch guides, and singing bowls.
 - **G-03**: Provide flexible session control (`Pause/Resume`, `Hold Now`, `Finish & Save`, and `Flow Mode`).
 - **G-04**: Measure and track CO₂ tolerance via a guided BOLT score flow and optional BLE Heart Rate / HRV Diving-Reflex biofeedback.
@@ -30,7 +30,7 @@ A client-side, single-file Progressive Web Application (`index.html` + `sw.js`) 
 | FR-003 | Configure breath hold start time (`0–600s`), increment (`0–120s`), and hold mode (`fixed` or `adaptive`) | Must Have |
 | FR-004 | Configure inhale and exhale durations (`0.3–15.0s`) and post-inhale / post-exhale pauses (`0–30s`) | Must Have |
 | FR-005 | Configure breath mechanic style (`standard`, `doubleInhale`, `alternateNostril`, `kapalabhati`, `bhramari`) | Must Have |
-| FR-006 | Provide 20 built-in presets (11 Core Protocols, 7-Day Journey, 2 Apnea Tables), 3 signature Multi-Phase Routines, savable `Custom` presets/routines, and up to 4 pinned favorite chips on the `IDLE` screen | Must Have |
+| FR-006 | Provide 24 built-in presets (11 Core Protocols, 4 ADHD Quick Resets, 7-Day Journey, 2 Apnea Tables), 6 signature Multi-Phase Routines, savable `Custom` presets/routines, and up to 4 pinned favorite chips on the `IDLE` screen | Must Have |
 | FR-007 | Support 5 accent color palettes (`ocean`, `ember`, `forest`, `amethyst`, `monochrome`) orthogonal to `Dark / Light / OLED` display modes | Must Have |
 
 ### 2.2 Session Control & Multi-Phase Routine Sequencer
@@ -70,4 +70,14 @@ A client-side, single-file Progressive Web Application (`index.html` + `sw.js`) 
 |---|---|---|
 | FR-040 | Synthesize singing bowls, milestone chimes, stereo-panned breath pacer, Kapalabhati pump, and Bhramari 136.1 Hz hum via Web Audio API | Must Have |
 | FR-041 | Support 20 offline neural TTS voice clips (`docs/voice/voice_data.js`) with `SpeechSynthesis` fallback | Must Have |
-| FR-042 | Dual-layer ambient soundscapes (`amb1` + `amb2`) warmed in Service Worker cache, with non-destructive previewing during active sessions | Must Have |
+| FR-042 | Dual-layer ambient soundscapes (`amb1` + `amb2`) warmed in Service Worker cache, plus offline procedural Brown/Pink/Green noise, bilateral stereo audio, Alpha/Beta isochronic focus pulse, and non-destructive previewing during active sessions | Must Have |
+
+### 2.6 ADHD & Neuro-Inclusive Regulation (v4.0)
+
+| ID | Requirement | Priority |
+|---|---|---|
+| FR-050 | State-first Quick Reset `<dialog>` (`#quick-reset-dialog`), 1-tap `SOS 90s` (`#btn-sos-instant`), and non-destructive session overrides restoring user config on completion/reset | Must Have |
+| FR-051 | `5 Breaths` Foot-in-the-Door checkpoint (`#micro-checkin-bar`) allowing immediate win or `+10` continuation, plus `1m`–`5m` time-budget auto-sizing (`App.Config.applyTimeBudget`) and shrinking Visual Time-Timer (`#session-time-timer`) | Must Have |
+| FR-052 | Geometric path tracers (`box`, `triangle`, `infinity`, `minimal`), interactive Fidget Flow ripples, rhythmic `pocket` haptics, exhale grounding cues (`somatic`, `sensory54321`), and Low-Stimulation mode (`data-low-stim="on"`, toast suppression) | Must Have |
+| FR-053 | Post-session Breathe → Focus Bridge (`#victory-focus-wrap` → `STATES.FOCUSING` / `#focus-overlay`) with pinned single step, Brown Noise auto-layer, and optional Micro-Sigh nudges | Must Have |
+| FR-054 | Compassionate Momentum (`grace` 1-day shield, `weekly` rhythm, `classic`, `hidden`), `preState` + expanded feelings (`Steady`, `Clear`), Stats "What Shifts You Fastest" insights, and Backup `version: 5` | Must Have |

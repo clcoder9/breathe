@@ -1,8 +1,8 @@
 # UIX Design Specification
 ## Pranayama Breathing Exercise — Single-Page Web Application
 
-**Version:** 3.0
-**Date:** 2026-11-25
+**Version:** 4.0
+**Date:** 2026-12-18
 
 ---
 
@@ -40,15 +40,18 @@
 +-------------------------------------------------------------------+
 |  PINNED FAVORITE CHIPS (#favorite-chips-bar, Visible in IDLE)     |
 |  [ ★ Pranayama ]  [ ★ Coherent Breathing ]  [ ★ Physio Sigh ]     |
+|  [ ⚡ Quick Reset ]  [ 🫧 SOS 90s ] (#quick-reset-bar, IDLE)      |
 +-------------------------------------------------------------------+
 |            [ Stage 2/3 · Nadi Shodhana ] (#routine-stage-pill)    |
 |                    Round 1 / 1   [ ◀ LEFT NOSTRIL ]               |
+|            [ █████░░░░  1:45 left ] (#session-time-timer)         |
 |                                                                   |
 |              +-----------------------------+                      |
-|              |   3D LIQUID SPHERE + SVG    |                      |
+|              |   3D LIQUID SPHERE / GEO    |                      |
 |              |   PROGRESS & NOSTRIL ARCS   |                      |
 |              |      ♥ 58 BPM · -14 DR      |                      |
 |              +-----------------------------+                      |
+|               [ Drop your shoulders ] (#grounding-cue)            |
 |                                                                   |
 |                    [ HOLD NOW ] (#hold-now-btn)                   |
 |         [ PAUSE ]   [ FINISH & SAVE ]   [ STOP ] (#action-bar)    |
@@ -74,3 +77,8 @@
 | `F` | When `App.Session.canFinish()` is true | Trigger **`Finish & Save`** |
 | `ArrowLeft` / `ArrowRight` | Focused Settings tab | Move between Settings categories |
 | `Escape` | Active session / Open modal or drawer | Stop session or close topmost modal/drawer |
+
+## 6. Neuro-Inclusive & Focus Surfaces (v4.0)
+- **Quick Reset Native Dialog (`<dialog id="quick-reset-dialog" closedby="any">`)**: 6 feeling/state cards + `Auto`/`1m`–`5m`/`5 Breaths` selector + optional single next-step input + inline Low-Stim toggle.
+- **Visual Guide Shapes (`#geo-guide-group`)**: Analytical SVG paths (`box`, `triangle`, `infinity`) and `minimal` 2D ring mode; `data-low-stim="on"` disables 3D WebGL, ambient glows, and toast popups.
+- **Focus Timer Overlay (`#focus-overlay`)**: Fullscreen calm countdown ring, checkable single next step, `+5m` extend, Brown Noise toggle, and periodic Micro-Sigh reset banner.
