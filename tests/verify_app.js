@@ -736,7 +736,8 @@ App.UI.hideVictoryModal();
 App.Session.reset();
 console.log('✓ Multi-Phase Routine Sequencer verified.');
 
-// 12. Test Web Bluetooth HR & HRV Biofeedback (F5)
+// 12. [BLE_HR_DISABLED] Test Web Bluetooth HR & HRV Biofeedback (F5) temporarily commented out
+/*
 console.log('--- Web Bluetooth HR & HRV Biofeedback (F5) ---');
 const pktBuf = new ArrayBuffer(6);
 const pktView = new DataView(pktBuf);
@@ -767,6 +768,7 @@ assert(App.Achievements.isUnlocked('bio_diver'), '10+ BPM diving reflex drop mus
 App.UI.hideVictoryModal();
 App.Session.reset();
 console.log('✓ BLE HR/HRV packet parsing, RMSSD, and Diving Reflex verified.');
+*/
 
 // 13. Test Stats 52-Week Heatmap (F3), Session Delete (E4), and Backup v4 Merge (B10)
 console.log('--- Heatmap (F3), History Delete (E4) & Backup v4 Merge (B10) ---');
@@ -820,7 +822,8 @@ App.Session.reset();
 App.Config.set('ambience', 'off');
 App.Config.populateInputs();
 
-// Bugfix 3: BLE HRV rapid-shift recovery
+// [BLE_HR_DISABLED] Bugfix 3: BLE HRV rapid-shift recovery temporarily commented out
+/*
 App.Biofeedback.onSessionStart();
 App.Biofeedback.ingestPacket({ bpm: 105, rrs: [570, 575, 568, 572] });
 const hrvBefore = App.Biofeedback.getCurrent().rmssd;
@@ -829,6 +832,7 @@ assert.strictEqual(App.Biofeedback.getCurrent().rmssd, hrvBefore, 'Bugfix 3: sin
 // Genuine diving reflex shift (105 -> 55 BPM) over 3+ consistent beats
 App.Biofeedback.ingestPacket({ bpm: 55, rrs: [1090, 1085, 1095, 1100] });
 assert(App.Biofeedback.getCurrent().rmssd !== hrvBefore || App.Biofeedback.getCurrent().bpm === 55, 'Bugfix 3: consecutive consistent RR beats at new BPM must recover');
+*/
 
 // Bugfix 4: #btn-finish becomes visible at >= 1s during Round 1 HOLD
 App.Presets.apply('pranayama');
@@ -1008,7 +1012,7 @@ console.log('✓ All v3.1 regression tests verified.');
 console.log('--- v4.0 ADHD & Neuro-Inclusive Suite ---');
 
 // 15a. Static HTML/CSS/SW v4.0 checks
-assert(swCode.includes("CACHE_NAME = 'pranayama-v40'"), 'sw.js must use pranayama-v40 cache');
+assert(swCode.includes("CACHE_NAME = 'pranayama-v41'"), 'sw.js must use pranayama-v41 cache');
 assert(html.includes('id="quick-reset-dialog"'), 'HTML must include #quick-reset-dialog');
 assert(html.includes('id="focus-overlay"'), 'HTML must include #focus-overlay');
 assert(html.includes('id="session-time-timer"'), 'HTML must include #session-time-timer');
@@ -1224,4 +1228,134 @@ App.UI.syncGuideStyle(STATES.IDLE);
 App.UI.updateStreakBadge();
 
 console.log('✓ v4.0 ADHD & Neuro-Inclusive Suite verified.');
+
+// 16. v4.1 Verification Suite (Hybrid Budgets, Dark/OLED Only, Skill Trees, Guide Mode, 6 Bug Fixes)
+console.log('--- v4.1 Adjustments, Skill Trees, Guide & Bug Fixes ---');
+
+// 16a. Hybrid Time Budgets & Long-Session Support
+assert(html.includes('id="cfg-duration-more"'), 'HTML must include #cfg-duration-more dropdown');
+assert(html.includes('value="900">15m</option>') && html.includes('value="1800">30m</option>') && html.includes('value="3600">1h</option>') && html.includes('value="7200">2h</option>'),
+  '#cfg-duration-more must include 15m, 30m, 1h, 2h');
+assert(html.includes('id="qr-dur-more"'), 'HTML must include #qr-dur-more dropdown in Quick Reset');
+App.Presets.apply('coherent'); // 11s cycle, no holds
+const b2h = App.Config.applyTimeBudget(7200);
+assert(b2h > 500 && b2h <= 5000, '2h time budget must compute >500 breaths up to 5000 cap (got ' + b2h + ')');
+App.UI.render(STATES.IDLE);
+assert(elementsById['idle-subtitle'].textContent.includes('2h'), 'Idle estimate text must format 2h session with hours');
+App.UI.updateSessionTimeTimer(0, 5400);
+assert(elementsById['stt-remaining'].textContent.startsWith('1:30:00'), 'Time-Timer remaining must format >=1h as H:MM:SS');
+App.QuickReset.setDuration('1800');
+assert.strictEqual(App.QuickReset.getSelectedDuration(), '1800', 'QuickReset.setDuration must accept longer dropdown value');
+assert.strictEqual(elementsById['qr-dur-more'].value, '1800', '#qr-dur-more must sync with selected duration');
+assert(elementsById['qr-dur-more'].classList.contains('active'), '#qr-dur-more must gain .active class when selected');
+App.QuickReset.setDuration('auto');
+assert.strictEqual(elementsById['qr-dur-more'].value, '', '#qr-dur-more must clear when switching back to Auto pill');
+
+// 16b. Light Mode Removal & Migration
+assert(!css.includes('html[data-theme="light"]'), 'CSS must not contain html[data-theme="light"] rules');
+assert(!html.includes('id="theme-icon-sun"'), 'HTML must not contain #theme-icon-sun');
+App.Theme.apply('dark');
+assert.strictEqual(App.Theme.get(), 'dark');
+App.Theme.toggle();
+assert.strictEqual(App.Theme.get(), 'oled', 'Theme toggle must cycle dark -> oled');
+App.Theme.toggle();
+assert.strictEqual(App.Theme.get(), 'dark', 'Theme toggle must cycle oled -> dark');
+App.Theme.apply('light');
+assert.strictEqual(App.Theme.get(), 'dark', 'Legacy light theme must normalize to dark');
+const lightMigRes = App.History.importData(JSON.stringify({ version: 5, history: [], theme: 'light' }), 'replace');
+assert(lightMigRes.success, 'Backup import with legacy light theme must succeed');
+assert.strictEqual(App.Theme.get(), 'dark', 'Imported legacy light theme must normalize to dark');
+
+// 16c. Achievement Skill Trees
+localStorage.removeItem('whm_achievements');
+localStorage.removeItem('whm_history');
+localStorage.removeItem('whm_bolt_history');
+localStorage.removeItem('whm_journey_done');
+const treesEmpty = App.Achievements.getTrees();
+assert(treesEmpty && treesEmpty.root && treesEmpty.root.id === 'first_breath', 'getTrees() must return root node first_breath');
+assert.deepStrictEqual(Array.from(treesEmpty.branches.map(b => b.id)), ['retention', 'relaxation', 'explorer', 'rhythm'],
+  'getTrees() must return 4 branches: retention, relaxation, explorer, rhythm');
+
+// Record 3 distinct calming protocols + a 120s hold
+App.History.record({ ts: Date.now() - 3000, rounds: 1, holds: [], presetId: 'coherent', preset: 'Coherent Breathing' });
+App.History.record({ ts: Date.now() - 2000, rounds: 1, holds: [], presetId: 'physio_sigh', preset: 'Physiological Sigh' });
+App.History.record({ ts: Date.now() - 1000, rounds: 1, holds: [120], presetId: 'fourSevenEight', preset: '4-7-8 Relaxing' });
+App.Achievements.check({ sessionBest: 120, totalSessions: 3, streak: 1, isSosOrGrounding: true });
+assert(App.Achievements.isUnlocked('first_breath'), 'Root badge must unlock');
+assert(App.Achievements.isUnlocked('hold_60'), 'hold_120 must cascade-unlock hold_60');
+assert(App.Achievements.isUnlocked('hold_120'), '120s hold must unlock hold_120');
+assert(App.Achievements.isUnlocked('explore_3'), '3 distinct protocols must unlock explore_3');
+assert(App.Achievements.isUnlocked('calm_anchor'), '3 calming sessions must unlock calm_anchor');
+elementsById['stats-toggle'].click();
+assert(elementsById['stats-body'].innerHTML.includes('Achievement Trees (') &&
+       elementsById['stats-body'].innerHTML.includes('Retention Mastery') &&
+       elementsById['stats-body'].innerHTML.includes('Calm & Relaxation') &&
+       elementsById['stats-body'].innerHTML.includes('Technique Explorer') &&
+       elementsById['stats-body'].innerHTML.includes('Rhythm & Consistency'),
+  'Stats must render skill tree branches');
+elementsById['stats-close'].click();
+
+// 16d. Easy Guide Mode & BLE Commented Out
+assert(html.includes('id="guide-toggle-btn"'), 'HTML must include #guide-toggle-btn');
+const activeHtmlNoComments = html.replace(/<!--[\s\S]*?-->/g, '');
+assert(!activeHtmlNoComments.includes('id="hr-connect-btn"'), '#hr-connect-btn must be commented out in HTML');
+assert(!App.Biofeedback, 'App.Biofeedback must be commented out');
+localStorage.removeItem('whm_guide_seen');
+App.Guide.open(1);
+assert.strictEqual(App.Guide.isOpen(), true, 'App.Guide.open(1) must open guide overlay');
+assert.strictEqual(App.Guide.getStepIndex(), 1, 'Guide must open at step 1');
+// Space must be blocked while guide is open
+document.dispatchEvent({ type: 'keydown', key: ' ', repeat: false, target: { id: '', tagName: 'BODY' }, preventDefault() {} });
+assert.strictEqual(App.Session.getState(), STATES.IDLE, 'Space must not start session while Guide is open');
+App.Guide.next();
+assert.strictEqual(App.Guide.getStepIndex(), 2, 'App.Guide.next() must advance to step 2');
+App.Guide.prev();
+assert.strictEqual(App.Guide.getStepIndex(), 1, 'App.Guide.prev() must return to step 1');
+document.dispatchEvent({ type: 'keydown', key: 'Escape', repeat: false, target: { id: '', tagName: 'BODY' }, preventDefault() {} });
+assert.strictEqual(App.Guide.isOpen(), false, 'Escape must close Guide overlay');
+assert.strictEqual(localStorage.getItem('whm_guide_seen'), '1', 'Closing Guide must mark whm_guide_seen=1');
+
+// 16e. All 6 Critical Bug Fixes
+// BF1: setScale preserves .guide-geo
+App.Presets.apply('box');
+App.Config.set('guideStyle', 'box');
+App.UI.render(STATES.BREATHING_IN);
+assert(elementsById['circle-wrapper'].classList.contains('guide-geo'), 'BF1: render(BREATHING_IN) must preserve .guide-geo class');
+App.Config.set('guideStyle', 'orb');
+App.UI.syncGuideStyle(STATES.IDLE);
+
+// BF2: Quick Reset does not permanently overwrite localStorage.whm_config
+App.Presets.apply('pranayama');
+App.Config.save();
+const savedCfgBeforeQR = localStorage.getItem('whm_config');
+App.QuickReset.launchState('overwhelmed', { duration: '180' });
+assert.strictEqual(localStorage.getItem('whm_config'), savedCfgBeforeQR, 'BF2: startQuickReset must not overwrite localStorage.whm_config');
+App.Session.reset();
+assert.strictEqual(App.Presets.detectPreset(), 'pranayama', 'BF2: reset must restore pranayama preset');
+
+// BF3: Victory modal receives completed isSleep & breaths (not restored idle config)
+App.Presets.apply('pranayama');
+App.Config.set('sleepMode', 'off');
+App.Config.save();
+App.UI.showVictoryModal({ sessionBest: 0, holds: [], targets: [], urges: [], rounds: 1, breaths: 20, isSleep: true, streak: 1 });
+assert.strictEqual(elementsById['victory-archetype'].textContent, 'ZEN SLUMBERER', 'BF3: showVictoryModal must respect passed isSleep=true');
+App.UI.hideVictoryModal();
+
+// BF4: setInputsDisabled(true) disables #cfg-duration-more
+App.Config.setInputsDisabled(true);
+assert.strictEqual(elementsById['cfg-duration-more'].disabled, true, 'BF4: setInputsDisabled(true) must disable #cfg-duration-more');
+App.Config.setInputsDisabled(false);
+assert.strictEqual(elementsById['cfg-duration-more'].disabled, false, 'BF4: setInputsDisabled(false) must re-enable #cfg-duration-more');
+
+// BF5: #cfg-ambience2 has no duplicate ADHD Focus Noise optgroup
+const amb2Match = html.match(/<select id="cfg-ambience2">([\s\S]*?)<\/select>/);
+const adhdOptCount = amb2Match ? (amb2Match[1].match(/ADHD Focus Noise \(Offline\)/g) || []).length : 0;
+assert.strictEqual(adhdOptCount, 1, 'BF5: #cfg-ambience2 must have ADHD Focus Noise optgroup exactly once');
+
+// BF6: Victory Journey text updates dynamically for Day 3
+App.UI.showVictoryModal({ sessionBest: 60, holds: [60], targets: [60], urges: [], rounds: 1, breaths: 25, journeyDay: 3, streak: 1 });
+assert.strictEqual(elementsById['victory-journey-text'].textContent, '✨ Day 3 Complete!', 'BF6: Victory journey text must display Day 3 Complete!');
+App.UI.hideVictoryModal();
+
+console.log('✓ v4.1 suite verified.');
 console.log('\nALL TESTS PASSED SUCCESSFULLY!');

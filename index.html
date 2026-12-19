@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="dark light">
+  <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#0A0E1A">
   <meta name="mobile-web-app-capable" content="yes">
   <link rel="manifest" href="manifest.json">
@@ -15,9 +15,7 @@
     (function(){
       var t = null, p = null, ls = null;
       try { t = localStorage.getItem('pranayama_theme'); } catch(e){}
-      if(!t) t = (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
-      if(t === 'light') document.documentElement.setAttribute('data-theme','light');
-      else if(t === 'oled') document.documentElement.setAttribute('data-theme','oled');
+      if(t === 'oled') document.documentElement.setAttribute('data-theme','oled');
       try {
         var cfgRaw = localStorage.getItem('whm_config');
         if(cfgRaw) {
@@ -206,7 +204,7 @@
             <label for="cfg-breaths">Breaths / Round</label>
             <div class="stepper-wrap">
               <button type="button" class="stepper-btn btn-dec" data-target="cfg-breaths" aria-label="Decrease breaths">&minus;</button>
-              <input type="number" id="cfg-breaths" min="1" max="500" step="1" value="30">
+              <input type="number" id="cfg-breaths" min="1" max="5000" step="1" value="30">
               <button type="button" class="stepper-btn btn-inc" data-target="cfg-breaths" aria-label="Increase breaths">&plus;</button>
             </div>
             <div class="chip-row">
@@ -221,9 +219,15 @@
             <div class="chip-row duration-chip-row" aria-label="Time budget shortcuts">
               <span class="chip-row-label">Time Budget:</span>
               <button type="button" class="duration-chip-btn" data-sec="60">1m</button>
-              <button type="button" class="duration-chip-btn" data-sec="120">2m</button>
               <button type="button" class="duration-chip-btn" data-sec="180">3m</button>
               <button type="button" class="duration-chip-btn" data-sec="300">5m</button>
+              <select id="cfg-duration-more" class="duration-more-select" aria-label="Longer time budgets">
+                <option value="">More &#9662;</option>
+                <option value="900">15m</option>
+                <option value="1800">30m</option>
+                <option value="3600">1h</option>
+                <option value="7200">2h</option>
+              </select>
             </div>
             <span class="setting-hint">Breaths per round or quick time-box duration</span>
           </div>
@@ -566,11 +570,6 @@
                   <option value="fire">Crackling Campfire</option>
                   <option value="wind">Alpine Pines Wind</option>
                 </optgroup>
-                <optgroup label="ADHD Focus Noise (Offline)">
-                  <option value="brown">Brown Noise (Deep Calm)</option>
-                  <option value="pink">Pink Noise (Balanced)</option>
-                  <option value="green">Green Noise (Mid-Band)</option>
-                </optgroup>
                 <optgroup label="Breathwork &amp; Meditation">
                   <option value="bowls">Tibetan Singing Bowls</option>
                   <option value="theta">Theta Retention Drone</option>
@@ -604,7 +603,7 @@
               <option value="amethyst">Amethyst (Violet &amp; Rose)</option>
               <option value="monochrome">Monochrome (Silver &amp; Slate)</option>
             </select>
-            <span class="setting-hint">Applies across Dark, Light, and OLED modes</span>
+            <span class="setting-hint">Applies across Dark and OLED modes</span>
           </div>
 
           <div class="setting-card">
@@ -747,6 +746,11 @@
           <span class="streak-flame">🔥</span>
           <span id="streak-badge-val">0</span>
         </button>
+        <button type="button" id="guide-toggle-btn" class="guide-header-btn" aria-label="Open interactive app guide" title="App Guide &amp; Shortcuts">
+          <span aria-hidden="true">?</span>
+          <span>Guide</span>
+        </button>
+        <!-- [BLE_HR_DISABLED] Heart rate monitor temporarily commented out until hardware sensor is available for testing.
         <div class="hr-wrap">
           <button type="button" id="hr-connect-btn" class="hr-btn" aria-label="Bluetooth Heart Rate Monitor" title="Heart Rate & HRV Biofeedback">
             <span class="hr-heart" aria-hidden="true">♥</span>
@@ -766,6 +770,7 @@
             <button type="button" id="hr-action-btn" class="btn btn-primary" style="min-height:36px;font-size:0.78rem;padding:6px 12px;">Connect Sensor</button>
           </div>
         </div>
+        -->
       </div>
 
       <div class="header-center">
@@ -810,12 +815,9 @@
           </div>
         </div>
 
-        <button id="theme-toggle" class="header-icon-btn" aria-label="Switch theme mode" title="Switch Theme">
+        <button id="theme-toggle" class="header-icon-btn" aria-label="Switch to OLED black mode" title="Switch Theme">
           <svg id="theme-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
-          </svg>
-          <svg id="theme-icon-sun" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
           </svg>
           <svg id="theme-icon-oled" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="9"/>
@@ -896,7 +898,7 @@
           <div id="flow-indicator" class="flow-indicator hidden"></div>
           <div id="breath-time-remaining" class="hidden"></div>
           <div id="hold-timer" class="hidden"></div>
-          <div id="hr-hold-badge" class="hr-hold-badge hidden"></div>
+          <!-- [BLE_HR_DISABLED] <div id="hr-hold-badge" class="hr-hold-badge hidden"></div> -->
           <div id="ghost-label" class="ghost-label hidden"></div>
           <div id="hold-milestone-banner" class="hold-milestone-banner hidden"></div>
           <div id="hold-target-display" class="hidden"></div>
@@ -997,11 +999,12 @@
         <div id="victory-stages-list" style="font-size:0.75rem;color:var(--color-text-secondary);"></div>
       </div>
 
-      <!-- BLE Heart Rate & HRV Biofeedback summary if recorded -->
+      <!-- [BLE_HR_DISABLED] BLE Heart Rate & HRV Biofeedback summary temporarily commented out
       <div id="victory-hr-wrap" class="victory-flow-wrap hidden" style="flex-direction:column;align-items:stretch;gap:4px;border-color:rgba(244,63,94,0.35);background:rgba(244,63,94,0.08);color:#FB7185;">
         <span style="font-weight:700;font-size:0.74rem;text-transform:uppercase;letter-spacing:0.06em;">♥ Autonomic Biofeedback</span>
         <div id="victory-hr-text" style="font-size:0.76rem;color:var(--color-text-primary);"></div>
       </div>
+      -->
 
       <!-- 7-Day Journey advancement banner if completed a journey day -->
       <div id="victory-journey-wrap" class="victory-flow-wrap hidden" style="justify-content:space-between">
@@ -1148,11 +1151,16 @@
     </div>
     <div class="qr-dur-row" role="group" aria-label="Session length">
       <button type="button" class="qr-dur-btn active" data-qr-dur="auto">Auto</button>
+      <button type="button" class="qr-dur-btn" data-qr-dur="just5">5 Breaths</button>
       <button type="button" class="qr-dur-btn" data-qr-dur="60">1m</button>
-      <button type="button" class="qr-dur-btn" data-qr-dur="120">2m</button>
       <button type="button" class="qr-dur-btn" data-qr-dur="180">3m</button>
       <button type="button" class="qr-dur-btn" data-qr-dur="300">5m</button>
-      <button type="button" class="qr-dur-btn" data-qr-dur="just5">5 Breaths</button>
+      <select id="qr-dur-more" class="qr-dur-select" aria-label="Longer session length">
+        <option value="">Longer &#9662;</option>
+        <option value="900">15m</option>
+        <option value="1800">30m</option>
+        <option value="3600">1h</option>
+      </select>
     </div>
     <div class="qr-state-grid">
       <button type="button" class="qr-state-card" data-qr-state="overwhelmed">
@@ -1191,6 +1199,27 @@
       <input type="text" id="qr-next-step" maxlength="80" placeholder="e.g., Open doc and write 1 line" autocomplete="off">
     </div>
   </dialog>
+
+  <!-- EASY GUIDE / INTERACTIVE TUTORIAL OVERLAY -->
+  <div id="guide-overlay" class="guide-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="guide-step-title">
+    <div id="guide-backdrop" class="guide-backdrop" aria-hidden="true"></div>
+    <div id="guide-spotlight" class="guide-spotlight hidden" aria-hidden="true"></div>
+    <div id="guide-card" class="guide-card">
+      <div class="guide-card-head">
+        <span id="guide-step-counter" class="guide-step-counter">Welcome</span>
+        <button type="button" id="btn-guide-close" class="icon-btn guide-close-btn" aria-label="Close guide" title="Close guide">&times;</button>
+      </div>
+      <h2 id="guide-step-title" class="guide-step-title">Welcome to Breathe</h2>
+      <p id="guide-step-body" class="guide-step-body"></p>
+      <div id="guide-step-extra" class="guide-step-extra hidden"></div>
+      <div id="guide-dots" class="guide-dots" aria-hidden="true"></div>
+      <div class="guide-actions">
+        <button type="button" id="btn-guide-skip" class="btn btn-secondary">Skip</button>
+        <button type="button" id="btn-guide-prev" class="btn btn-secondary hidden">Back</button>
+        <button type="button" id="btn-guide-next" class="btn btn-primary">Start Tour</button>
+      </div>
+    </div>
+  </div>
 
   <!-- PWA UPDATE TOAST -->
   <div id="update-toast" class="hidden" role="status">
