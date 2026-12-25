@@ -137,7 +137,8 @@ App.Config = (function() {
     pacer:'on', fullscreen:'off', material:'chrome', palette:'ocean', autoDim:'on',
     sleepMode:'off', nightOled:'off', flowMode:'off', masterMute:'off',
     guideStyle:'orb', lowStim:'off', groundingCues:'off', timeTimer:'on',
-    bilateralAudio:'off', focusPulse:'off', momentumMode:'grace', weeklyGoal:4
+    bilateralAudio:'off', focusPulse:'off', momentumMode:'grace', weeklyGoal:4,
+    focusLens:'all'
   };
   var ranges = {
     breathsPerRound:{min:1,max:5000}, breathStep:{min:-15,max:20},
@@ -179,7 +180,8 @@ App.Config = (function() {
     timeTimer:['on','off'],
     bilateralAudio:['off','gentle','focus'],
     focusPulse:['off','alpha','beta'],
-    momentumMode:['grace','weekly','classic','hidden']
+    momentumMode:['grace','weekly','classic','hidden'],
+    focusLens:['all','calm','athletic','adhd']
   };
   var v = {};
   Object.keys(defaults).forEach(function(k) { v[k] = defaults[k]; });
@@ -223,12 +225,13 @@ App.Config = (function() {
     autoDim:'cfg-autodim', sleepMode:'cfg-sleep', nightOled:'cfg-night-oled', flowMode:'cfg-flow',
     guideStyle:'cfg-guide-style', lowStim:'cfg-low-stim', groundingCues:'cfg-grounding',
     timeTimer:'cfg-time-timer', bilateralAudio:'cfg-bilateral', focusPulse:'cfg-focus-pulse',
-    momentumMode:'cfg-momentum-mode', weeklyGoal:'cfg-weekly-goal'
+    momentumMode:'cfg-momentum-mode', weeklyGoal:'cfg-weekly-goal',
+    focusLens:'cfg-focus-lens'
   };
   /* settings the user may adjust while a session is running */
   var LIVE_KEYS = ['voiceMode','vibration','ambience','ambience2','volVoice','volCues',
                    'volAmbience','volAmbience2','pacer','material','palette','autoDim','sleepMode','nightOled','flowMode','masterMute',
-                   'guideStyle','lowStim','groundingCues','timeTimer','bilateralAudio','focusPulse','momentumMode','weeklyGoal'];
+                   'guideStyle','lowStim','groundingCues','timeTimer','bilateralAudio','focusPulse','momentumMode','weeklyGoal','focusLens'];
   function updateAdaptiveUI() {
     var isAd = v.holdMode === 'adaptive';
     var cStart = document.getElementById('card-hold-start');
@@ -753,12 +756,196 @@ App.Presets = (function() {
     if(deleteBtn) deleteBtn.addEventListener('click', deleteSelectedPreset);
   }
 
+  var PRESET_META = {
+    /* Quick Reset & ADHD */
+    adhd_sos: {
+      title: 'Instant Stress Brake', sub: '90s SOS Physiological Sigh',
+      desc: 'Fast double-inhale sighs that quickly drop acute stress and adrenaline.',
+      cat: 'quick', badge: 'No Holds', icon: '🫧',
+      tags: ['sos','panic','overwhelmed','stress','anxiety','sigh','double','adhd','quick','fast','calm','reset']
+    },
+    adhd_micro_box: {
+      title: '2m Focus Box', sub: 'Micro-Box Breathing (4-4-4-4)',
+      desc: 'Short equal-sided box breath to quiet scatter and lock in attention.',
+      cat: 'quick', badge: '4-4-4-4', icon: '🎯',
+      tags: ['focus','scattered','box','adhd','attention','micro','quick','reset','square','calm']
+    },
+    adhd_fog_lift: {
+      title: 'Brain-Fog Ignition', sub: 'Brisk Wake (No Holds)',
+      desc: 'Crisp accelerating nasal breaths to lift drowsiness without breath holds.',
+      cat: 'quick', badge: 'No Holds', icon: '☁️',
+      tags: ['fog','energy','wake','tired','adhd','no hold','quick','alert','speedup','focus','morning']
+    },
+    adhd_just_five: {
+      title: 'Just 5 Breaths', sub: 'Low-Barrier Micro Reset',
+      desc: 'Five slow breaths to break inertia — stop at a win or keep going.',
+      cat: 'quick', badge: '5 Breaths', icon: '✨',
+      tags: ['five','5','short','easy','start','frozen','adhd','quick','reset','beginner','low barrier']
+    },
+    'r:adhd_ignition': {
+      title: 'Task Ignition', sub: '2-Stage Focus Starter Routine',
+      desc: 'Wakes up low energy, then steadies attention into a sharp focus state.',
+      cat: 'quick', badge: 'Routine', icon: '🚀',
+      tags: ['start','frozen','procrastination','task','adhd','routine','ignition','focus','energy','quick']
+    },
+    'r:adhd_rumination': {
+      title: 'Rumination Breaker', sub: '2-Stage Thought Loop Reset',
+      desc: 'Humming exhale interrupts racing thoughts, followed by calm coherence.',
+      cat: 'quick', badge: 'Routine', icon: '🌀',
+      tags: ['racing','thoughts','loop','rumination','adhd','routine','hum','bhramari','calm','quick']
+    },
+    'r:adhd_task_switch': {
+      title: 'Task-Switch Reset', sub: '2-Stage Context Transition',
+      desc: 'Closes out the previous task with sighs, then opens fresh clarity.',
+      cat: 'quick', badge: 'Routine', icon: '🔄',
+      tags: ['switch','transition','break','adhd','routine','sigh','coherent','reset','quick','focus']
+    },
+    /* Calm & Sleep */
+    fourSevenEight: {
+      title: 'Deep Calm (4-7-8)', sub: '4-7-8 Relaxing Breath',
+      desc: 'Extended top hold and slow 8s exhale to ease anxiety and unwind.',
+      cat: 'calm', badge: '4-7-8', icon: '😌',
+      tags: ['sleep','calm','relax','anxiety','stress','478','4-7-8','evening','night','slow']
+    },
+    coherent: {
+      title: 'Coherent HRV Rhythm', sub: '5.5s In / 5.5s Out Resonance',
+      desc: 'Balanced ~5.5 breaths/min cadence to maximize heart-rate variability.',
+      cat: 'calm', badge: 'No Holds', icon: '🌊',
+      tags: ['hrv','coherent','resonance','calm','balance','stress','steady','heart','no hold']
+    },
+    physio_sigh: {
+      title: 'Physiological Sigh', sub: 'Double Inhale + Long Exhale',
+      desc: 'Two-stage inhale refills alveoli before a long soothing exhale.',
+      cat: 'calm', badge: 'Double Inhale', icon: '🌬️',
+      tags: ['sigh','double','calm','stress','anxiety','reset','vagal','no hold','huberman']
+    },
+    box: {
+      title: 'Box Breathing', sub: 'Equal 4-4-4-4 Square Cadence',
+      desc: 'Tactical steady rhythm for composure under pressure and clear thinking.',
+      cat: 'calm', badge: '4-4-4-4', icon: '🟦',
+      tags: ['box','square','calm','focus','composure','navy','steady','stress','4444']
+    },
+    a52: {
+      title: 'A52 Gentle Cadence', sub: '5s In / 5s Out / 2s Rest',
+      desc: 'Smooth breathing with a brief resting pause at the bottom of each exhale.',
+      cat: 'calm', badge: '5-5-2', icon: '🍃',
+      tags: ['a52','gentle','calm','cadence','rest','pause','relax','steady','beginner']
+    },
+    nadi_shodhana: {
+      title: 'Alternate Nostril', sub: 'Nadi Shodhana (Stereo L/R)',
+      desc: 'Balances left and right hemispheres with subtle stereo nostril audio cues.',
+      cat: 'calm', badge: 'Alternating', icon: '☯️',
+      tags: ['nadi','shodhana','nostril','alternate','yoga','balance','calm','eyes closed','stereo']
+    },
+    bhramari: {
+      title: 'Humming Bee', sub: 'Bhramari (136.1 Hz Guide)',
+      desc: 'Resonant humming exhale quiets mental chatter and stimulates vagal tone.',
+      cat: 'calm', badge: 'Humming', icon: '🐝',
+      tags: ['bhramari','hum','humming','bee','vagal','nitric','calm','racing','sound','sleep']
+    },
+    sleep_winddown: {
+      title: 'Sleep Wind-Down', sub: '4-8-2 Slowdown Ramp',
+      desc: 'Long exhales that gradually slow down across the session to invite sleep.',
+      cat: 'calm', badge: 'Slowdown', icon: '🌙',
+      tags: ['sleep','bed','night','wired','insomnia','winddown','slow','relax','downshift','exhale']
+    },
+    'r:deep_reset': {
+      title: 'Stress Reset & Coherence', sub: '3-Stage Vagal Reset Routine',
+      desc: 'Chains Physiological Sigh, Alternate Nostril, and Coherent HRV.',
+      cat: 'calm', badge: 'Routine', icon: '💆',
+      tags: ['stress','reset','calm','routine','coherence','sigh','nadi','deep','relax']
+    },
+    'r:evening_slumber': {
+      title: 'Deep Evening Downshift', sub: '3-Stage Bedtime Routine',
+      desc: 'Transitions from alternate nostril balance to humming and sleep wind-down.',
+      cat: 'calm', badge: 'Routine', icon: '🌌',
+      tags: ['sleep','evening','night','bedtime','routine','downshift','bhramari','winddown','calm']
+    },
+    /* Energy & Pranayama */
+    pranayama: {
+      title: 'Wim Hof / Pranayama', sub: 'Rhythmic Power + Retention',
+      desc: 'Classic 30-breath charging cycles followed by empty-lung breath holds.',
+      cat: 'energy', badge: 'Retention', icon: '🔥',
+      tags: ['wim hof','whm','pranayama','retention','hold','energy','power','breathwork','cold']
+    },
+    energize: {
+      title: 'Quick Energize', sub: 'Fast 1.2s Cadence + Holds',
+      desc: 'Crisper, shorter charging rounds built for an afternoon energy boost.',
+      cat: 'energy', badge: 'Retention', icon: '⚡',
+      tags: ['energize','energy','quick','fast','morning','wake','hold','retention','boost']
+    },
+    kapalabhati: {
+      title: 'Breath of Fire', sub: 'Kapalabhati (1 Hz Pump)',
+      desc: 'Rapid abdominal pump exhales to ignite core warmth and sharp alertness.',
+      cat: 'energy', badge: 'Pump + Hold', icon: '💥',
+      tags: ['kapalabhati','fire','pump','energy','morning','yoga','alert','rapid','retention']
+    },
+    'r:morning_charge': {
+      title: 'Morning Awakening', sub: '3-Stage Energy Routine',
+      desc: 'Combines Quick Energize, Breath of Fire, and a Coherent landing.',
+      cat: 'energy', badge: 'Routine', icon: '🌅',
+      tags: ['morning','wake','energy','routine','charge','kapalabhati','energize','awakening']
+    },
+    journey_d1: { title: 'Day 1: Foundations', sub: '7-Day Journey', desc: 'Gentle 2-round intro to rhythmic breathing and 45s holds.', cat: 'energy', badge: 'Day 1', icon: '🌱', tags: ['journey','day 1','beginner','intro','foundations','pranayama'] },
+    journey_d2: { title: 'Day 2: Rhythm & Calm', sub: '7-Day Journey', desc: 'Builds comfort with 3 balanced rounds and growing holds.', cat: 'energy', badge: 'Day 2', icon: '🌱', tags: ['journey','day 2','beginner','rhythm','calm','pranayama'] },
+    journey_d3: { title: 'Day 3: Expansion', sub: '7-Day Journey', desc: 'Extends cycles to 25 breaths with 60s starting retention.', cat: 'energy', badge: 'Day 3', icon: '🌿', tags: ['journey','day 3','expansion','pranayama','hold'] },
+    journey_d4: { title: 'Day 4: Cadence Control', sub: '7-Day Journey', desc: 'Adds a brief 1s top pause to refine breath control.', cat: 'energy', badge: 'Day 4', icon: '🌿', tags: ['journey','day 4','cadence','control','pause','pranayama'] },
+    journey_d5: { title: 'Day 5: Retention Depth', sub: '7-Day Journey', desc: '4 rounds with +20s increments for deeper stillness.', cat: 'energy', badge: 'Day 5', icon: '🌳', tags: ['journey','day 5','retention','depth','pranayama'] },
+    journey_d6: { title: 'Day 6: CO₂ Resilience', sub: '7-Day Journey', desc: 'Introduces speedup ramp and 75s starting holds.', cat: 'energy', badge: 'Day 6', icon: '🌳', tags: ['journey','day 6','co2','resilience','speedup','pranayama'] },
+    journey_d7: { title: 'Day 7: Deep Dive Mastery', sub: '7-Day Journey', desc: 'Full 4-round adaptive progression calibrated to your capacity.', cat: 'energy', badge: 'Day 7', icon: '🏆', tags: ['journey','day 7','mastery','adaptive','pranayama'] },
+    /* Athletic & Apnea */
+    apnea_co2: {
+      title: 'CO₂ Tolerance Table', sub: 'Decreasing Recovery Breaths',
+      desc: 'Steady 60s holds with shrinking rest cycles (−5 breaths/round).',
+      cat: 'athletic', badge: 'Apnea', icon: '🫁',
+      tags: ['apnea','co2','freediving','tolerance','table','hold','athletic','dive','endurance']
+    },
+    apnea_o2: {
+      title: 'O₂ Endurance Table', sub: 'Increasing Hold Targets',
+      desc: 'Consistent recovery breaths while holds climb +20s each round.',
+      cat: 'athletic', badge: 'Apnea', icon: '🤿',
+      tags: ['apnea','o2','oxygen','freediving','endurance','table','hold','athletic','dive']
+    }
+  };
+
+  function getMeta(id) {
+    if(!id) return { id:'', title:'Custom', sub:'Custom Settings', desc:'Your current tailored configuration.', cat:'saved', badge:'Custom', icon:'⚙️', tags:['custom'] };
+    if(PRESET_META[id]) return Object.assign({ id: id }, PRESET_META[id]);
+    if(id.indexOf('r:c_') === 0 && App.Routines && App.Routines.get) {
+      var cr = App.Routines.get(id);
+      return {
+        id: id,
+        title: cr ? cr.name : 'Custom Routine',
+        sub: cr ? (cr.stages.length + '-Stage Custom Routine') : 'Custom Routine',
+        desc: 'Saved multi-phase sequence.',
+        cat: 'saved', badge: 'Routine', icon: '⛓️',
+        tags: ['custom','routine', cr ? cr.name.toLowerCase() : '']
+      };
+    }
+    if(id.indexOf('c:') === 0) {
+      var nm = id.slice(2);
+      return {
+        id: id, title: nm, sub: 'Saved Custom Preset',
+        desc: 'Your saved custom breathwork parameters.',
+        cat: 'saved', badge: 'Saved', icon: '★',
+        tags: ['custom','saved', nm.toLowerCase()]
+      };
+    }
+    return {
+      id: id, title: getLabelFor(id), sub: 'Breathwork Protocol',
+      desc: 'Guided breathwork configuration.', cat: 'calm', badge: '', icon: '🌬️',
+      tags: [getLabelFor(id).toLowerCase()]
+    };
+  }
+
   return {
     init: init,
     apply: apply,
     getPreset: getPreset,
     getAllBuiltInIds: function() { return Object.keys(presets); },
     getLabelFor: getLabelFor,
+    getMeta: getMeta,
+    getAllMeta: function() { return PRESET_META; },
     detectPreset: detectPreset,
     updateSelect: updateSelect,
     getCurrentLabel: getCurrentLabel,
@@ -773,7 +960,14 @@ App.Presets = (function() {
 /* ======== App.Favorites (E2) ======== */
 App.Favorites = (function() {
   var SK = 'whm_favorites';
+  var CUSTOM_FLAG_SK = 'whm_favorites_custom';
   var DEFAULT_FAVS = ['pranayama', 'coherent', 'physio_sigh'];
+  var LENS_FAVS = {
+    all: ['pranayama', 'coherent', 'physio_sigh'],
+    calm: ['fourSevenEight', 'coherent', 'bhramari', 'sleep_winddown'],
+    athletic: ['pranayama', 'kapalabhati', 'apnea_co2', 'journey_d1'],
+    adhd: ['adhd_sos', 'adhd_micro_box', 'adhd_just_five', 'r:adhd_ignition']
+  };
   var MAX = 4;
 
   function load() {
@@ -788,6 +982,19 @@ App.Favorites = (function() {
   function save(arr) {
     try { localStorage.setItem(SK, JSON.stringify((arr || []).slice(0, MAX))); } catch(e) {}
   }
+  function isCustom() {
+    try { return localStorage.getItem(CUSTOM_FLAG_SK) === '1'; } catch(e) { return false; }
+  }
+  function markCustom() {
+    try { localStorage.setItem(CUSTOM_FLAG_SK, '1'); } catch(e) {}
+  }
+  function applyLensDefaults(lens, force) {
+    if(!force && isCustom()) return false;
+    var list = LENS_FAVS[lens] || DEFAULT_FAVS;
+    save(list.slice());
+    renderBar();
+    return true;
+  }
   function isPinned(id) {
     return !!id && load().indexOf(id) !== -1;
   }
@@ -798,12 +1005,14 @@ App.Favorites = (function() {
     if(arr.length >= MAX) return false;
     arr.push(id);
     save(arr);
+    markCustom();
     renderBar();
     return true;
   }
   function unpin(id) {
     var arr = load().filter(function(x) { return x !== id; });
     save(arr);
+    markCustom();
     renderBar();
   }
   function toggle(id) {
@@ -875,7 +1084,74 @@ App.Favorites = (function() {
     }
     renderBar();
   }
-  return { init: init, load: load, save: save, isPinned: isPinned, pin: pin, unpin: unpin, toggle: toggle, renderBar: renderBar };
+  return { init: init, load: load, save: save, isPinned: isPinned, pin: pin, unpin: unpin, toggle: toggle, renderBar: renderBar, applyLensDefaults: applyLensDefaults, isCustom: isCustom };
+})();
+
+/* ======== App.Lens (Focus Lens Persona Curation) ======== */
+App.Lens = (function() {
+  var LENS_DEFS = {
+    all: { id: 'all', label: 'All-in-One', icon: '✨', defaultLibTab: 'quick', desc: 'Balanced view of every protocol and tool' },
+    calm: { id: 'calm', label: 'Calm & Sleep', icon: '🌊', defaultLibTab: 'calm', desc: 'Prioritizes relaxation, HRV, and sleep wind-downs' },
+    athletic: { id: 'athletic', label: 'Athletic & Mastery', icon: '🫁', defaultLibTab: 'energy', desc: 'Highlights retention holds, BOLT & apnea tables' },
+    adhd: { id: 'adhd', label: 'ADHD & Focus', icon: '⚡', defaultLibTab: 'quick', desc: 'Leads with Quick Resets, Time-Timer & Focus Bridge' }
+  };
+
+  function get() {
+    var cur = App.Config ? App.Config.get('focusLens') : 'all';
+    return LENS_DEFS[cur] ? cur : 'all';
+  }
+  function getDef(lens) {
+    return LENS_DEFS[lens || get()] || LENS_DEFS.all;
+  }
+  function getDefaultLibTab() {
+    return getDef(get()).defaultLibTab;
+  }
+  function syncUI() {
+    var cur = get();
+    if(document.documentElement) {
+      document.documentElement.setAttribute('data-lens', cur);
+    }
+    var sel = document.getElementById('cfg-focus-lens');
+    if(sel) sel.value = cur;
+    ['all', 'calm', 'athletic', 'adhd'].forEach(function(k) {
+      var btn = document.getElementById('lens-btn-' + k);
+      if(btn) {
+        var active = (k === cur);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      }
+    });
+    if(document.querySelectorAll) {
+      document.querySelectorAll('.lens-pill-btn[data-lens]').forEach(function(btn) {
+        var active = (btn.getAttribute('data-lens') === cur);
+        btn.classList.toggle('active', active);
+        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
+  }
+  function set(lens, opts) {
+    opts = opts || {};
+    var next = LENS_DEFS[lens] ? lens : 'all';
+    if(App.Config) {
+      App.Config.set('focusLens', next);
+      if(!opts.skipSave) App.Config.save();
+    }
+    syncUI();
+    if(opts.applyFavorites !== false && App.Favorites && App.Favorites.applyLensDefaults) {
+      App.Favorites.applyLensDefaults(next, !!opts.forceFavorites);
+    }
+    if(App.SettingsDrawer && App.SettingsDrawer.syncDisclosures) {
+      App.SettingsDrawer.syncDisclosures();
+    }
+    if(App.SettingsDrawer && App.SettingsDrawer.updatePresetBadge) {
+      App.SettingsDrawer.updatePresetBadge();
+    }
+    return next;
+  }
+  function init() {
+    syncUI();
+  }
+  return { init: init, get: get, getDef: getDef, getAll: function() { return LENS_DEFS; }, getDefaultLibTab: getDefaultLibTab, set: set, syncUI: syncUI };
 })();
 
 /* ======== App.Routines (F2) ======== */
@@ -1098,7 +1374,19 @@ App.Routines = (function() {
     var listEl = document.getElementById('routine-stages-list');
     var delBtn = document.getElementById('btn-routine-delete');
     var pinBtn = document.getElementById('btn-routine-pin');
+    var chainEl = document.getElementById('routine-chain-preview');
     updateStatusText();
+    if(chainEl) {
+      if(draft && Array.isArray(draft.stages) && draft.stages.length) {
+        var minsEst = Math.max(1, Math.round(estimateSeconds(draft) / 60));
+        chainEl.textContent = draft.stages.map(function(st) {
+          var lbl = App.Presets ? App.Presets.getLabelFor(st.preset) : st.preset;
+          return lbl + ' (' + (st.rounds || 1) + 'r)';
+        }).join(' → ') + ' · ~' + minsEst + 'm';
+      } else {
+        chainEl.textContent = '';
+      }
+    }
     if(rSel && draft.id && get(draft.id)) rSel.value = draft.id;
     if(nameInp) nameInp.value = draft.name || '';
     if(bridgeSel) bridgeSel.value = String(draft.bridgeSec || 5);
@@ -6244,6 +6532,8 @@ App.UI = (function() {
     if(App.Favorites && App.Favorites.renderBar) App.Favorites.renderBar();
     var qrBar = document.getElementById('quick-reset-bar');
     if(qrBar) qrBar.classList.toggle('hidden', state !== STATES.IDLE);
+    var btnResetEl = document.getElementById('btn-reset');
+    if(btnResetEl) btnResetEl.classList.toggle('hidden', state === STATES.IDLE);
 
     /* Visual Time-Timer visibility */
     if(e.timeTimerWrap) {
@@ -6913,9 +7203,18 @@ App.UI = (function() {
   }
 
   function refreshIdleTitle() {
+    var curLabel = App.Presets.getCurrentLabel();
+    var curId = App.Presets.detectPreset ? App.Presets.detectPreset() : '';
+    var pillLbl = document.getElementById('browse-pill-label');
+    var pillIcon = document.getElementById('browse-pill-icon');
+    if(pillLbl) pillLbl.textContent = curLabel;
+    if(pillIcon && App.Presets.getMeta) {
+      var m = App.Presets.getMeta(curId);
+      pillIcon.textContent = (m && m.icon) ? m.icon : '🌬️';
+    }
     if(!e.idleTitle) return;
     if(e.idleTitle.classList.contains('hidden')) return;
-    e.idleTitle.textContent = App.Presets.getCurrentLabel();
+    e.idleTitle.textContent = curLabel;
     if(e.idleSubtitle && !e.idleSubtitle.classList.contains('hidden')
         && App.Session.getState() === STATES.IDLE) {
       e.idleSubtitle.textContent = estimateText();
@@ -7160,15 +7459,42 @@ App.UI = (function() {
         : 'Harmonious session completed. Soak in the stillness.';
     }
 
-    var bestEl = document.getElementById('v-val-best');
-    if(bestEl) bestEl.textContent = sessionBest >= 60 ? formatTimeMinSec(sessionBest) : (Math.round(sessionBest) + 's');
-    var subBestEl = document.getElementById('v-sub-best');
-    if(subBestEl) subBestEl.textContent = data.newRecord ? '🔥 New Best!' : 'Session Peak';
+    var hasHolds = sessionBest > 0 || totalHoldSec > 0 || (Array.isArray(data.holds) && data.holds.some(function(h) { return h > 0; }));
+    var hasHoldTargets = Array.isArray(data.targets) && data.targets.some(function(t) { return t > 0; });
+    var isSleepSession = data.isSleep !== undefined ? !!data.isSleep : (App.Config.get('sleepMode') === 'on');
+    var activePresetId = data.presetId || (App.Presets && App.Presets.detectPreset ? App.Presets.detectPreset() : '');
+    var activeMeta = (App.Presets && App.Presets.getMeta) ? App.Presets.getMeta(activePresetId) : null;
+    var isCalmPreset = !!(activeMeta && activeMeta.cat === 'calm');
 
+    var lblBestEl = document.getElementById('v-lbl-best');
+    var bestEl = document.getElementById('v-val-best');
+    var subBestEl = document.getElementById('v-sub-best');
+    var lblRetEl = document.getElementById('v-lbl-retention');
     var retEl = document.getElementById('v-val-retention');
-    if(retEl) retEl.textContent = formatTimeMinSec(totalHoldSec);
     var subBreathsEl = document.getElementById('v-sub-breaths');
-    if(subBreathsEl) subBreathsEl.textContent = totalBreaths + ' Breaths';
+    var lblCo2El = document.getElementById('v-lbl-co2');
+    var co2El = document.getElementById('v-val-co2');
+    var subCo2El = document.getElementById('v-sub-co2');
+
+    if(hasHolds) {
+      if(lblBestEl) lblBestEl.textContent = 'Best Hold';
+      if(bestEl) bestEl.textContent = sessionBest >= 60 ? formatTimeMinSec(sessionBest) : (Math.round(sessionBest) + 's');
+      if(subBestEl) subBestEl.textContent = data.newRecord ? '🔥 New Best!' : 'Session Peak';
+      if(lblRetEl) lblRetEl.textContent = 'Total Retention';
+      if(retEl) retEl.textContent = formatTimeMinSec(totalHoldSec);
+      if(subBreathsEl) subBreathsEl.textContent = totalBreaths + ' Breaths';
+      if(lblCo2El) lblCo2El.textContent = 'CO2 Tolerance';
+    } else {
+      var durSec = data.durationSec || (App.Config && App.Config.estimateSeconds ? App.Config.estimateSeconds() : 0);
+      if(lblBestEl) lblBestEl.textContent = 'Duration';
+      if(bestEl) bestEl.textContent = durSec >= 60 ? formatTimeMinSec(durSec) : (Math.round(durSec) + 's');
+      if(subBestEl) subBestEl.textContent = 'Session Time';
+      if(lblRetEl) lblRetEl.textContent = 'Total Breaths';
+      if(retEl) retEl.textContent = String(totalBreaths);
+      var rCnt = data.rounds || 1;
+      if(subBreathsEl) subBreathsEl.textContent = rCnt + (rCnt === 1 ? ' Round' : ' Rounds');
+      if(lblCo2El) lblCo2El.textContent = 'Breath Pace';
+    }
 
     var momMode = (App.Config && App.Config.get) ? (App.Config.get('momentumMode') || 'grace') : 'grace';
     var momInfo = (App.History && App.History.getMomentumInfo) ? App.History.getMomentumInfo() : { weeklyDays: 1, weeklyGoal: 4, graceUsed: false };
@@ -7193,6 +7519,12 @@ App.UI = (function() {
     }
     var focusWrap = document.getElementById('victory-focus-wrap');
     if(focusWrap) focusWrap.classList.toggle('focus-suggested', !!data.focusSuggested);
+    var focusDetails = document.getElementById('victory-focus-details');
+    if(focusDetails) {
+      var curLens = (App.Lens && App.Lens.get) ? App.Lens.get() : 'all';
+      var shouldCollapseFocus = isSleepSession || (isCalmPreset && !data.focusSuggested && curLens !== 'adhd');
+      focusDetails.open = !shouldCollapseFocus;
+    }
     var fBrownBtn = document.getElementById('v-focus-brown');
     if(fBrownBtn && App.Config) {
       var curA = App.Config.get('ambience');
@@ -7202,30 +7534,36 @@ App.UI = (function() {
     }
 
     var validUrges = (data.urges || []).filter(function(u) { return typeof u === 'number' && u > 0; });
-    var co2El = document.getElementById('v-val-co2');
-    var subCo2El = document.getElementById('v-sub-co2');
-    if(validUrges.length > 0) {
-      var avgUrge = validUrges.reduce(function(a,b){return a+b;}, 0) / validUrges.length;
-      var tier = 'Building';
-      if(avgUrge >= 40) tier = 'Elite';
-      else if(avgUrge >= 28) tier = 'Advanced';
-      else if(avgUrge >= 18) tier = 'Balanced';
-      if(co2El) co2El.textContent = Math.round(avgUrge) + 's';
-      if(subCo2El) subCo2El.textContent = 'Grade: ' + tier;
-    } else {
-      var boltLatest = (App.Bolt && App.Bolt.getLatest) ? App.Bolt.getLatest() : 0;
-      if(boltLatest > 0) {
-        if(co2El) co2El.textContent = boltLatest + 's';
-        if(subCo2El) subCo2El.textContent = 'BOLT Baseline';
+    if(hasHolds) {
+      if(validUrges.length > 0) {
+        var avgUrge = validUrges.reduce(function(a,b){return a+b;}, 0) / validUrges.length;
+        var tier = 'Building';
+        if(avgUrge >= 40) tier = 'Elite';
+        else if(avgUrge >= 28) tier = 'Advanced';
+        else if(avgUrge >= 18) tier = 'Balanced';
+        if(co2El) co2El.textContent = Math.round(avgUrge) + 's';
+        if(subCo2El) subCo2El.textContent = 'Grade: ' + tier;
       } else {
-        if(co2El) co2El.textContent = '–';
-        if(subCo2El) subCo2El.textContent = 'Tap Urge to grade';
+        var boltLatest = (App.Bolt && App.Bolt.getLatest) ? App.Bolt.getLatest() : 0;
+        if(boltLatest > 0) {
+          if(co2El) co2El.textContent = boltLatest + 's';
+          if(subCo2El) subCo2El.textContent = 'BOLT Baseline';
+        } else {
+          if(co2El) co2El.textContent = '–';
+          if(subCo2El) subCo2El.textContent = 'Tap Urge to grade';
+        }
       }
+    } else {
+      var inh = App.Config.get('inhaleDuration'), pi = App.Config.get('pauseAfterInhale');
+      var exh = App.Config.get('exhaleDuration'), pe = App.Config.get('pauseAfterExhale');
+      var paceTxt = inh + (pi > 0 ? '-' + pi : '') + '-' + exh + (pe > 0 ? '-' + pe : '') + 's';
+      if(co2El) co2El.textContent = paceTxt;
+      if(subCo2El) subCo2El.textContent = App.Presets.getCurrentLabel();
     }
 
     var progWrap = document.querySelector('.victory-progression-wrap');
     if(progWrap) {
-      progWrap.classList.toggle('hidden', !!(data.isRoutine && (!data.holds || !data.holds.length)));
+      progWrap.classList.toggle('hidden', !!((data.isRoutine && (!data.holds || !data.holds.length)) || (!hasHolds && !hasHoldTargets)));
     }
     var barsEl = document.getElementById('victory-rounds-bars');
     var urgeLegendEl = document.getElementById('v-urge-legend');
@@ -7785,11 +8123,99 @@ var Stats = (function() {
   var historyFilter = 'all';
   var historyLimit = 15;
   var achieveBranchFilter = 'all';
+  var activeStatsTab = 'overview';
+  var statsTabIds = ['overview', 'holds', 'journey'];
+  var statsPanelRefs = {};
+  var statsTabRefs = {};
+
+  function selectStatsTab(tabName) {
+    activeStatsTab = statsTabIds.indexOf(tabName) >= 0 ? tabName : 'overview';
+    statsTabIds.forEach(function(id) {
+      var tBtn = statsTabRefs[id] || document.getElementById('stats-tab-' + id);
+      var pEl = statsPanelRefs[id] || document.getElementById('stats-panel-' + id);
+      var active = (id === activeStatsTab);
+      if(tBtn) {
+        tBtn.classList.toggle('active', active);
+        tBtn.setAttribute('aria-selected', active ? 'true' : 'false');
+        tBtn.setAttribute('tabindex', active ? '0' : '-1');
+      }
+      if(pEl) {
+        pEl.classList.toggle('hidden', !active);
+        if(active) pEl.removeAttribute('hidden');
+        else pEl.setAttribute('hidden', '');
+      }
+    });
+  }
 
   function build() {
     body.innerHTML = '';
+    statsPanelRefs = {};
+    statsTabRefs = {};
 
-    /* BOLT Score (CO2 Tolerance Baseline) Card */
+    /* 3-Tab Navigation Bar inside Stats */
+    var statsTabsBar = el('nav', 'stats-tabs-bar');
+    statsTabsBar.setAttribute('role', 'tablist');
+    statsTabsBar.setAttribute('aria-label', 'Progress views');
+    [
+      ['overview', 'Overview'],
+      ['holds', 'Holds & History'],
+      ['journey', 'Journey & Badges']
+    ].forEach(function(pair, idx) {
+      var tBtn = document.createElement('button');
+      tBtn.type = 'button';
+      tBtn.id = 'stats-tab-' + pair[0];
+      tBtn.className = 'stats-tab-btn';
+      tBtn.classList.toggle('active', activeStatsTab === pair[0]);
+      tBtn.setAttribute('role', 'tab');
+      tBtn.setAttribute('aria-selected', activeStatsTab === pair[0] ? 'true' : 'false');
+      tBtn.setAttribute('tabindex', activeStatsTab === pair[0] ? '0' : '-1');
+      tBtn.textContent = pair[1];
+      tBtn.addEventListener('click', function() { selectStatsTab(pair[0]); });
+      tBtn.addEventListener('keydown', function(ev) {
+        var nextIdx = -1;
+        if(ev.key === 'ArrowRight') nextIdx = (idx + 1) % statsTabIds.length;
+        else if(ev.key === 'ArrowLeft') nextIdx = (idx - 1 + statsTabIds.length) % statsTabIds.length;
+        else return;
+        ev.preventDefault();
+        selectStatsTab(statsTabIds[nextIdx]);
+        var nb = statsTabRefs[statsTabIds[nextIdx]] || document.getElementById('stats-tab-' + statsTabIds[nextIdx]);
+        if(nb && nb.focus) nb.focus();
+      });
+      statsTabRefs[pair[0]] = tBtn;
+      statsTabsBar.appendChild(tBtn);
+    });
+    body.appendChild(statsTabsBar);
+
+    var overviewPanel = el('section', 'stats-panel');
+    overviewPanel.id = 'stats-panel-overview';
+    overviewPanel.setAttribute('role', 'tabpanel');
+    overviewPanel.setAttribute('aria-labelledby', 'stats-tab-overview');
+    overviewPanel.classList.toggle('hidden', activeStatsTab !== 'overview');
+    if(activeStatsTab !== 'overview') overviewPanel.setAttribute('hidden', '');
+
+    var holdsPanel = el('section', 'stats-panel');
+    holdsPanel.id = 'stats-panel-holds';
+    holdsPanel.setAttribute('role', 'tabpanel');
+    holdsPanel.setAttribute('aria-labelledby', 'stats-tab-holds');
+    holdsPanel.classList.toggle('hidden', activeStatsTab !== 'holds');
+    if(activeStatsTab !== 'holds') holdsPanel.setAttribute('hidden', '');
+
+    var journeyPanel = el('section', 'stats-panel');
+    journeyPanel.id = 'stats-panel-journey';
+    journeyPanel.setAttribute('role', 'tabpanel');
+    journeyPanel.setAttribute('aria-labelledby', 'stats-tab-journey');
+    journeyPanel.classList.toggle('hidden', activeStatsTab !== 'journey');
+    if(activeStatsTab !== 'journey') journeyPanel.setAttribute('hidden', '');
+
+    statsPanelRefs.overview = overviewPanel;
+    statsPanelRefs.holds = holdsPanel;
+    statsPanelRefs.journey = journeyPanel;
+
+    body.appendChild(overviewPanel);
+    body.appendChild(holdsPanel);
+    body.appendChild(journeyPanel);
+
+    /* BOLT Score (CO2 Tolerance Baseline) Card -> Holds Panel */
     var boltLatest = (App.Bolt && App.Bolt.getLatest) ? App.Bolt.getLatest() : 0;
     var boltBest   = (App.Bolt && App.Bolt.getBest) ? App.Bolt.getBest() : 0;
     var boltHist   = (App.Bolt && App.Bolt.getHistory) ? App.Bolt.getHistory() : [];
@@ -7817,16 +8243,16 @@ var Stats = (function() {
     });
     boltBanner.appendChild(boltInfo);
     boltBanner.appendChild(boltBtn);
-    body.appendChild(boltBanner);
+    holdsPanel.appendChild(boltBanner);
 
     if(boltHist.length >= 2) {
-      body.appendChild(el('div', 'stats-chart-title', 'BOLT Score Progression (CO₂ Tolerance)'));
-      body.appendChild(buildBoltChart(boltHist.slice(-20)));
+      holdsPanel.appendChild(el('div', 'stats-chart-title', 'BOLT Score Progression (CO₂ Tolerance)'));
+      holdsPanel.appendChild(buildBoltChart(boltHist.slice(-20)));
     }
 
     var st = App.History.stats();
     if(!st.sessions) {
-      body.appendChild(el('div', 'stats-empty',
+      overviewPanel.appendChild(el('div', 'stats-empty',
         'No sessions yet. Complete a session to see your progress here.'));
     } else {
       var tiles = el('div', 'stats-summary');
@@ -7839,7 +8265,7 @@ var Stats = (function() {
       tiles.appendChild(tile(String(st.sessions), 'Sessions'));
       tiles.appendChild(tile(st.best ? Math.round(st.best) + 's' : '–', 'Best hold'));
       tiles.appendChild(tile(st.avgBest ? Math.round(st.avgBest) + 's' : '–', 'Avg best hold'));
-      body.appendChild(tiles);
+      overviewPanel.appendChild(tiles);
 
       /* streak / momentum / practice totals */
       var momInfo = App.History.getMomentumInfo ? App.History.getMomentumInfo() : { classicStreak: 0, graceStreak: 0, graceUsed: false, weeklyDays: 0, weeklyGoal: 4 };
@@ -7854,14 +8280,14 @@ var Stats = (function() {
       tiles2.appendChild(tile(streak + (streak === 1 ? ' day' : ' days') + (momInfo.graceUsed ? ' 🛡️' : ''), 'Momentum'));
       tiles2.appendChild(tile(totalTxt, 'Total practice'));
       tiles2.appendChild(tile(momInfo.weeklyDays + '/' + momInfo.weeklyGoal + ' d', 'Weekly rhythm (' + thisWeek + '×)'));
-      body.appendChild(tiles2);
+      overviewPanel.appendChild(tiles2);
 
       var rBar = el('div', 'weekly-rhythm-bar');
       var rPct = Math.min(100, Math.round((momInfo.weeklyDays / Math.max(1, momInfo.weeklyGoal)) * 100));
       var rFill = el('div', 'weekly-rhythm-fill');
       rFill.style.width = rPct + '%';
       rBar.appendChild(rFill);
-      body.appendChild(rBar);
+      overviewPanel.appendChild(rBar);
 
       var focusSecTotal = st.all.reduce(function(a, s) { return a + (s.focusSec || 0); }, 0);
       var sleepSec = st.all.reduce(function(a, s) { return a + (s.sleepSec || 0); }, 0);
@@ -7883,15 +8309,15 @@ var Stats = (function() {
           tiles3.appendChild(tile(sleepTxt, 'Slept'));
           tiles3.appendChild(tile(String(sleepCount), 'Sleep sessions'));
         }
-        body.appendChild(tiles3);
+        overviewPanel.appendChild(tiles3);
       }
 
       var insightsCard = buildStateInsights(st.all);
-      if(insightsCard) body.appendChild(insightsCard);
+      if(insightsCard) overviewPanel.appendChild(insightsCard);
 
       /* 52-Week Consistency Heatmap (F3) */
-      body.appendChild(el('div', 'stats-chart-title', '52-Week Practice Consistency'));
-      body.appendChild(buildHeatmap(st.all));
+      overviewPanel.appendChild(el('div', 'stats-chart-title', '52-Week Practice Consistency'));
+      overviewPanel.appendChild(buildHeatmap(st.all));
 
       var series = st.all
         .filter(function(s) { return App.History.bestHold(s) > 0; })
@@ -7902,8 +8328,8 @@ var Stats = (function() {
           return { ts: s.ts, best: App.History.bestHold(s), urge: avgU };
         });
       if(series.length >= 2) {
-        body.appendChild(el('div', 'stats-chart-title', 'Best hold & CO₂ urge threshold per session'));
-        body.appendChild(buildChart(series));
+        holdsPanel.appendChild(el('div', 'stats-chart-title', 'Best hold & CO₂ urge threshold per session'));
+        holdsPanel.appendChild(buildChart(series));
       }
 
       /* average hold per round (last 10 sessions) — do later rounds improve? */
@@ -7920,8 +8346,8 @@ var Stats = (function() {
         return a ? { round: i+1, avg: a.sum/a.n } : null;
       }).filter(Boolean);
       if(roundAvgs.length >= 2) {
-        body.appendChild(el('div', 'stats-chart-title', 'Average hold by round (last 10 sessions)'));
-        body.appendChild(buildRoundChart(roundAvgs));
+        holdsPanel.appendChild(el('div', 'stats-chart-title', 'Average hold by round (last 10 sessions)'));
+        holdsPanel.appendChild(buildRoundChart(roundAvgs));
       }
 
       /* Filter & Responsive History Table (E4) */
@@ -7942,7 +8368,7 @@ var Stats = (function() {
         build();
       });
       histCtrl.appendChild(filterSel);
-      body.appendChild(histCtrl);
+      holdsPanel.appendChild(histCtrl);
 
       var filtered = st.all.slice().reverse().filter(function(s) {
         var hasHolds = App.History.bestHold(s) > 0;
@@ -8015,14 +8441,14 @@ var Stats = (function() {
         });
         listWrap.appendChild(moreBtn);
       }
-      body.appendChild(listWrap);
+      holdsPanel.appendChild(listWrap);
     }
 
-    /* 7-Day Guided Intro Journey Tracker */
+    /* 7-Day Guided Intro Journey Tracker -> Journey Panel */
     var jDone = (App.Presets && App.Presets.getJourneyDone) ? App.Presets.getJourneyDone() : {};
     var jDoneCount = Object.keys(jDone).filter(function(k) { return jDone[k]; }).length;
     var activeJDay = (App.Presets && App.Presets.getActiveJourneyDay) ? App.Presets.getActiveJourneyDay() : 0;
-    body.appendChild(el('div', 'stats-chart-title', '7-Day Intro Journey (' + jDoneCount + ' / 7 Completed — Tap to Load)'));
+    journeyPanel.appendChild(el('div', 'stats-chart-title', '7-Day Intro Journey (' + jDoneCount + ' / 7 Completed — Tap to Load)'));
     var jTrack = el('div', 'journey-tracker');
     for(var jd = 1; jd <= 7; jd++) {
       (function(dayNum) {
@@ -8045,12 +8471,12 @@ var Stats = (function() {
         jTrack.appendChild(step);
       })(jd);
     }
-    body.appendChild(jTrack);
+    journeyPanel.appendChild(jTrack);
 
-    /* Achievements / Skill Trees */
+    /* Achievements / Skill Trees -> Journey Panel */
     var treeData = App.Achievements.getTrees ? App.Achievements.getTrees() : null;
     if(treeData) {
-      body.appendChild(el('div', 'stats-chart-title', 'Achievement Trees (' + treeData.totalUnlocked + ' / ' + treeData.totalBadges + ')'));
+      journeyPanel.appendChild(el('div', 'stats-chart-title', 'Achievement Trees (' + treeData.totalUnlocked + ' / ' + treeData.totalBadges + ')'));
 
       if(treeData.root) {
         var rootWrap = el('div', 'achieve-root-wrap');
@@ -8065,7 +8491,7 @@ var Stats = (function() {
         rootInfo.appendChild(el('div', 'achieve-node-desc', treeData.root.desc));
         rootCard.appendChild(rootInfo);
         rootWrap.appendChild(rootCard);
-        body.appendChild(rootWrap);
+        journeyPanel.appendChild(rootWrap);
       }
 
       var filterBar = el('div', 'achieve-branch-filters');
@@ -8083,7 +8509,7 @@ var Stats = (function() {
         });
         filterBar.appendChild(fBtn);
       });
-      body.appendChild(filterBar);
+      journeyPanel.appendChild(filterBar);
 
       var treesWrap = el('div', 'achieve-trees-wrap');
       treeData.branches.forEach(function(br) {
@@ -8132,11 +8558,11 @@ var Stats = (function() {
         brCard.appendChild(nodesWrap);
         treesWrap.appendChild(brCard);
       });
-      body.appendChild(treesWrap);
+      journeyPanel.appendChild(treesWrap);
     }
 
-    /* Backup & Data Actions */
-    body.appendChild(el('div', 'stats-chart-title', 'Data Backup & Portability'));
+    /* Backup & Data Actions -> Overview Panel */
+    overviewPanel.appendChild(el('div', 'stats-chart-title', 'Data Backup & Portability'));
     var dataActions = el('div', 'stats-data-actions');
     var btnExport = document.createElement('button');
     btnExport.className = 'btn btn-secondary';
@@ -8218,10 +8644,15 @@ var Stats = (function() {
       });
       dataActions.appendChild(btnClear);
     }
-    body.appendChild(dataActions);
+    overviewPanel.appendChild(dataActions);
   }
 
-  function open()  { build(); overlay.classList.remove('hidden'); if(App.ModalFocus) App.ModalFocus.trap(overlay); }
+  function open(tabName) {
+    if(tabName) activeStatsTab = statsTabIds.indexOf(tabName) >= 0 ? tabName : 'overview';
+    build();
+    overlay.classList.remove('hidden');
+    if(App.ModalFocus) App.ModalFocus.trap(overlay);
+  }
   function close() { if(!overlay.classList.contains('hidden')) { overlay.classList.add('hidden'); if(App.ModalFocus) App.ModalFocus.release(overlay); } }
   function isOpen() { return !overlay.classList.contains('hidden'); }
 
@@ -8236,7 +8667,7 @@ var Stats = (function() {
       if(ev.target === overlay) close();
     });
   }
-  return { init:init, open:open, close:close, isOpen:isOpen };
+  return { init:init, open:open, close:close, isOpen:isOpen, selectTab:selectStatsTab, getActiveTab:function(){ return activeStatsTab; } };
 })();
 
 /* ======== App.SettingsDrawer ======== */
@@ -8244,7 +8675,79 @@ App.SettingsDrawer = (function() {
   var drawer, backdrop, closeBtn, doneBtn, badge, summaryPill;
   var tabBar, tabScrollPrev, tabScrollNext;
   var tabBtns = [], tabPanels = [];
-  var activeTab = 'pattern';
+  var activeTab = 'session';
+  var TAB_ALIASES = {
+    pattern: 'session', holds: 'session',
+    routine: 'routines',
+    audio: 'sound', ambience: 'sound',
+    visuals: 'experience'
+  };
+  var TAB_IDS = ['session', 'routines', 'sound', 'experience'];
+
+  function syncDisclosures() {
+    if(!App.Config) return;
+    var rCount = App.Config.get('rounds') || 1;
+    var t1 = App.Config.getHoldTarget ? App.Config.getHoldTarget(1) : (App.Config.get('holdStartTime') || 0);
+    var holdMode = App.Config.get('holdMode');
+    var hasHolds = holdMode === 'adaptive' || (App.Config.get('holdStartTime') || 0) > 0 || (App.Config.get('holdIncrement') || 0) > 0;
+    var lens = (App.Lens && App.Lens.get) ? App.Lens.get() : 'all';
+
+    var secHolds = document.getElementById('sec-holds');
+    var badgeHolds = document.getElementById('badge-holds-state');
+    if(badgeHolds) {
+      badgeHolds.textContent = holdMode === 'adaptive' ? 'Adaptive' : (hasHolds ? (t1 + 's') : 'Off');
+    }
+    if(secHolds) secHolds.open = !!(hasHolds || lens === 'athletic');
+
+    var bStyle = App.Config.get('breathStyle') || 'standard';
+    var bStep = App.Config.get('breathStep') || 0;
+    var ramp = App.Config.get('ramp') || 'off';
+    var flow = App.Config.get('flowMode') || 'off';
+    var advActive = (bStyle !== 'standard' || bStep !== 0 || ramp !== 'off' || flow === 'on');
+    var secAdv = document.getElementById('sec-advanced-pattern');
+    var badgeAdv = document.getElementById('badge-adv-pattern');
+    if(badgeAdv) {
+      var advParts = [];
+      if(bStyle !== 'standard') advParts.push(bStyle === 'doubleInhale' ? 'Double In' : (bStyle === 'alternateNostril' ? 'Nostril' : bStyle));
+      if(bStep !== 0) advParts.push((bStep > 0 ? '+' : '') + bStep + '/rnd');
+      if(ramp !== 'off') advParts.push(ramp);
+      if(flow === 'on') advParts.push('Flow');
+      badgeAdv.textContent = advParts.length ? advParts.join(' · ') : 'Standard';
+    }
+    if(secAdv) secAdv.open = advActive;
+
+    var amb2 = App.Config.get('ambience2') || 'off';
+    var bi = App.Config.get('bilateralAudio') || 'off';
+    var fp = App.Config.get('focusPulse') || 'off';
+    var mixActive = (amb2 !== 'off' || bi !== 'off' || fp !== 'off');
+    var secMix = document.getElementById('sec-sound-mix');
+    var badgeMix = document.getElementById('badge-sound-mix');
+    if(badgeMix) {
+      var mixParts = [];
+      if(amb2 !== 'off') mixParts.push(amb2);
+      if(bi !== 'off') mixParts.push('Bilateral');
+      if(fp !== 'off') mixParts.push(fp === 'alpha' ? '10Hz' : '16Hz');
+      badgeMix.textContent = mixParts.length ? mixParts.join(' · ') : 'Off';
+    }
+    if(secMix) secMix.open = mixActive;
+
+    var slp = App.Config.get('sleepMode') === 'on';
+    var noled = App.Config.get('nightOled') === 'on';
+    var fs = App.Config.get('fullscreen') === 'on';
+    var secSleep = document.getElementById('sec-sleep-habits');
+    var badgeSleep = document.getElementById('badge-sleep-habits');
+    if(badgeSleep) {
+      var lensLbl = (App.Lens && App.Lens.getDef) ? App.Lens.getDef(lens).label : 'All-in-One';
+      badgeSleep.textContent = lensLbl + (slp ? ' · Sleep' : '');
+    }
+    if(secSleep) secSleep.open = !!(slp || noled || fs);
+
+    var cardMat = document.getElementById('card-material');
+    if(cardMat) {
+      var dimMat = (App.Config.get('lowStim') === 'on') || ((App.Config.get('guideStyle') || 'orb') !== 'orb');
+      cardMat.classList.toggle('dimmed-card', dimMat);
+    }
+  }
 
   function updateTabScrollState() {
     if(!tabBar) return;
@@ -8328,32 +8831,41 @@ App.SettingsDrawer = (function() {
   }
 
   function updatePresetBadge() {
-    if(badge && App.Presets) {
-      badge.textContent = App.Presets.getCurrentLabel();
+    var label = App.Presets ? App.Presets.getCurrentLabel() : 'Custom';
+    if(badge) badge.textContent = label;
+    var pillLbl = document.getElementById('browse-pill-label');
+    var pillIcon = document.getElementById('browse-pill-icon');
+    if(pillLbl) pillLbl.textContent = label;
+    if(pillIcon && App.Presets && App.Presets.getMeta) {
+      var cid = App.Presets.detectPreset ? App.Presets.detectPreset() : '';
+      var meta = App.Presets.getMeta(cid);
+      pillIcon.textContent = (meta && meta.icon) ? meta.icon : '🌬️';
     }
   }
 
   function selectTab(tabName) {
-    activeTab = tabName;
-    tabBtns.forEach(function(btn) {
-      var isMatch = btn.getAttribute('data-tab') === tabName;
-      btn.classList.toggle('active', isMatch);
-      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
-      btn.setAttribute('tabindex', isMatch ? '0' : '-1');
-      if(isMatch && btn.scrollIntoView) {
-        try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' }); }
-        catch(e) {
-          try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e2) {}
+    var resolved = TAB_ALIASES[tabName] || tabName;
+    if(TAB_IDS.indexOf(resolved) === -1) resolved = 'session';
+    activeTab = resolved;
+    TAB_IDS.forEach(function(id) {
+      var btn = document.getElementById('tab-' + id);
+      var panel = document.getElementById('panel-' + id);
+      var isMatch = (id === resolved);
+      if(btn) {
+        btn.classList.toggle('active', isMatch);
+        btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        btn.setAttribute('tabindex', isMatch ? '0' : '-1');
+        if(isMatch && btn.scrollIntoView) {
+          try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' }); }
+          catch(e) {
+            try { btn.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch(e2) {}
+          }
         }
       }
-    });
-    tabPanels.forEach(function(panel) {
-      var isMatch = panel.id === 'panel-' + tabName;
-      panel.classList.toggle('active', isMatch);
-      if(isMatch) {
-        panel.removeAttribute('hidden');
-      } else {
-        panel.setAttribute('hidden', '');
+      if(panel) {
+        panel.classList.toggle('active', isMatch);
+        if(isMatch) panel.removeAttribute('hidden');
+        else panel.setAttribute('hidden', '');
       }
     });
     updateTabScrollState();
@@ -8363,6 +8875,7 @@ App.SettingsDrawer = (function() {
     if(tabName) selectTab(tabName);
     updatePresetBadge();
     updateSummaryPill();
+    syncDisclosures();
     if(App.Audio) { App.Audio.init(); App.Audio.resume(); }
     if(App.Ambience && App.Ambience.earlyFetch) App.Ambience.earlyFetch();
     if(backdrop) backdrop.classList.remove('hidden');
@@ -8414,15 +8927,22 @@ App.SettingsDrawer = (function() {
 
     if(summaryPill) {
       summaryPill.addEventListener('click', function() {
-        open('pattern');
+        open('session');
+      });
+    }
+    var browseDrawerBtn = document.getElementById('btn-drawer-browse');
+    if(browseDrawerBtn) {
+      browseDrawerBtn.addEventListener('click', function() {
+        close();
+        if(App.Library && App.Library.open) App.Library.open();
       });
     }
 
     tabBar        = document.getElementById('settings-tab-bar') || document.querySelector('.settings-tab-bar');
     tabScrollPrev = document.getElementById('tab-scroll-prev');
     tabScrollNext = document.getElementById('tab-scroll-next');
-    tabBtns       = Array.prototype.slice.call(document.querySelectorAll('.settings-tab-bar .tab-btn'));
-    tabPanels     = Array.prototype.slice.call(document.querySelectorAll('.drawer-body .tab-panel'));
+    tabBtns       = TAB_IDS.map(function(id) { return document.getElementById('tab-' + id); }).filter(Boolean);
+    tabPanels     = TAB_IDS.map(function(id) { return document.getElementById('panel-' + id); }).filter(Boolean);
 
     if(tabScrollPrev) tabScrollPrev.addEventListener('click', function() { scrollTabsBy(-1); });
     if(tabScrollNext) tabScrollNext.addEventListener('click', function() { scrollTabsBy(1); });
@@ -8473,6 +8993,7 @@ App.SettingsDrawer = (function() {
     updateTabScrollState();
     updateSummaryPill();
     updatePresetBadge();
+    syncDisclosures();
   }
 
   return {
@@ -8481,6 +9002,8 @@ App.SettingsDrawer = (function() {
     close: close,
     isOpen: isOpen,
     selectTab: selectTab,
+    getActiveTab: function() { return activeTab; },
+    syncDisclosures: syncDisclosures,
     updateSummaryPill: updateSummaryPill,
     updatePresetBadge: updatePresetBadge,
     updateTabScrollState: updateTabScrollState
@@ -8553,10 +9076,12 @@ App.Steppers = (function() {
   return { init: init };
 })();
 
-/* ======== App.QuickReset (State-First Launcher & Instant SOS) ======== */
+/* ======== App.QuickReset & App.Library (Unified Practice Library) ======== */
 App.QuickReset = (function() {
   var STEP_SK = 'whm_next_step';
   var selectedDur = 'auto';
+  var activeLibTab = 'quick';
+  var LIB_TABS = ['quick', 'calm', 'energy', 'athletic', 'saved'];
   var STATE_SPECS = {
     overwhelmed: { preset: 'adhd_sos', groundingCues: 'somatic', preState: 'overwhelmed' },
     stuck:       { routineId: 'r:adhd_ignition', preset: 'adhd_fog_lift', preState: 'stuck', focusSuggested: true },
@@ -8588,14 +9113,360 @@ App.QuickReset = (function() {
     }
   }
 
-  function open() {
+  function clearSearchUI() {
+    var sInp = document.getElementById('lib-search');
+    var sClear = document.getElementById('lib-search-clear');
+    var sRes = document.getElementById('lib-search-results');
+    if(sInp) sInp.value = '';
+    if(sClear) sClear.classList.add('hidden');
+    if(sRes) {
+      sRes.innerHTML = '';
+      sRes.classList.add('hidden');
+    }
+  }
+
+  function selectTab(tabName) {
+    var target = LIB_TABS.indexOf(tabName) >= 0 ? tabName : 'quick';
+    activeLibTab = target;
+    var sRes = document.getElementById('lib-search-results');
+    var searching = !!(sRes && !sRes.classList.contains('hidden'));
+    LIB_TABS.forEach(function(id) {
+      var tBtn = document.getElementById('lib-tab-' + id);
+      var pEl = document.getElementById('lib-panel-' + id);
+      var isMatch = (id === target);
+      if(tBtn) {
+        tBtn.classList.toggle('active', isMatch);
+        tBtn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+        tBtn.setAttribute('tabindex', isMatch ? '0' : '-1');
+      }
+      if(pEl) {
+        var show = isMatch && !searching;
+        pEl.classList.toggle('hidden', !show);
+        if(show) pEl.removeAttribute('hidden');
+        else pEl.setAttribute('hidden', '');
+      }
+    });
+  }
+
+  function estLabelForId(id) {
+    if(id.indexOf('r:') === 0 && App.Routines && App.Routines.get) {
+      var r = App.Routines.get(id);
+      if(!r) return '';
+      var mins = Math.max(1, Math.round(App.Routines.estimateSeconds(r) / 60));
+      return '~' + mins + 'm · ' + r.stages.length + ' stages';
+    }
+    var p = (App.Presets && App.Presets.getPreset) ? App.Presets.getPreset(id) : null;
+    if(!p) return '';
+    var total = 0;
+    for(var rn = 1; rn <= (p.rounds || 1); rn++) {
+      var bCount = Math.max(1, (p.breathsPerRound || 20) + (rn - 1) * (p.breathStep || 0));
+      total += bCount * ((p.inhaleDuration || 1.5) + (p.exhaleDuration || 1.5) + (p.pauseAfterInhale || 0) + (p.pauseAfterExhale || 0));
+      if((p.holdStartTime || 0) > 0) total += p.holdStartTime + (rn - 1) * (p.holdIncrement || 0) + 6 + (p.recoveryHold || 15);
+    }
+    var m = Math.round(total / 60);
+    return m >= 1 ? ('~' + m + 'm') : ('~' + Math.max(15, Math.round(total)) + 's');
+  }
+
+  function applyPracticeFromCard(id, autoStart) {
+    if(!id) return;
+    if(App.Session && App.Session.isActive && App.Session.isActive()) return;
+    if(selectedDur === 'just5') {
+      close();
+      if(autoStart && App.Session && App.Session.startQuickReset) {
+        App.Session.startQuickReset({ preset: id.indexOf('r:') === 0 ? 'adhd_just_five' : id, microCheckin: true });
+      } else {
+        if(App.Presets) { App.Presets.apply(id); App.Presets.updateSelect(); }
+        App.Config.set('breathsPerRound', 5);
+        App.Config.populateInputs();
+        App.Config.save();
+        if(App.UI && App.UI.render) App.UI.render(STATES.IDLE);
+      }
+      return;
+    }
+    if(LONG_DURS.indexOf(selectedDur) !== -1 || ['60', '180', '300'].indexOf(selectedDur) !== -1) {
+      var durNum = Number(selectedDur);
+      close();
+      if(autoStart && App.Session && App.Session.startQuickReset) {
+        App.Session.startQuickReset({
+          routineId: id.indexOf('r:') === 0 ? id : null,
+          preset: id.indexOf('r:') === 0 ? 'coherent' : id,
+          durationSec: durNum
+        });
+      } else {
+        if(App.Presets) { App.Presets.apply(id); }
+        if(id.indexOf('r:') !== 0 && App.Config.applyTimeBudget) {
+          App.Config.applyTimeBudget(durNum);
+        }
+        if(App.Presets) App.Presets.updateSelect();
+        if(App.UI && App.UI.render) App.UI.render(STATES.IDLE);
+      }
+      return;
+    }
+    if(App.Presets) {
+      App.Presets.apply(id);
+      App.Presets.updateSelect();
+    }
+    close();
+    if(autoStart && App.Session && App.Session.start) {
+      App.Session.start();
+    } else if(App.UI && App.UI.render) {
+      App.UI.render(STATES.IDLE);
+    }
+  }
+
+  function buildPracticeCard(id) {
+    var meta = (App.Presets && App.Presets.getMeta) ? App.Presets.getMeta(id) : { id: id, title: id, sub: '', desc: '', badge: '', icon: '🌬️' };
+    var activeId = (App.Presets && App.Presets.detectPreset) ? App.Presets.detectPreset() : '';
+    var isCurrent = (activeId === id);
+    var isPinned = (App.Favorites && App.Favorites.isPinned) ? App.Favorites.isPinned(id) : false;
+
+    var card = document.createElement('div');
+    card.className = 'lib-practice-card' + (isCurrent ? ' is-active' : '');
+    card.setAttribute('data-lib-id', id);
+
+    var mainBtn = document.createElement('button');
+    mainBtn.type = 'button';
+    mainBtn.className = 'lib-card-main';
+    var topRow = document.createElement('div');
+    topRow.className = 'lib-card-top';
+    var iconSp = document.createElement('span');
+    iconSp.className = 'lib-card-icon';
+    iconSp.textContent = meta.icon || '🌬️';
+    var titleWrap = document.createElement('div');
+    titleWrap.className = 'lib-card-titles';
+    var titleEl = document.createElement('div');
+    titleEl.className = 'lib-card-title';
+    titleEl.textContent = meta.title;
+    var subEl = document.createElement('div');
+    subEl.className = 'lib-card-sub';
+    subEl.textContent = meta.sub || '';
+    titleWrap.appendChild(titleEl);
+    if(meta.sub) titleWrap.appendChild(subEl);
+    topRow.appendChild(iconSp);
+    topRow.appendChild(titleWrap);
+    mainBtn.appendChild(topRow);
+
+    if(meta.desc) {
+      var descEl = document.createElement('div');
+      descEl.className = 'lib-card-desc';
+      descEl.textContent = meta.desc;
+      mainBtn.appendChild(descEl);
+    }
+
+    var metaRow = document.createElement('div');
+    metaRow.className = 'lib-card-meta';
+    var est = estLabelForId(id);
+    if(est) {
+      var bEst = document.createElement('span');
+      bEst.className = 'lib-badge';
+      bEst.textContent = est;
+      metaRow.appendChild(bEst);
+    }
+    if(meta.badge) {
+      var bTag = document.createElement('span');
+      bTag.className = 'lib-badge lib-badge-accent';
+      bTag.textContent = meta.badge;
+      metaRow.appendChild(bTag);
+    }
+    mainBtn.appendChild(metaRow);
+    mainBtn.addEventListener('click', function() { applyPracticeFromCard(id, false); });
+    card.appendChild(mainBtn);
+
+    var actions = document.createElement('div');
+    actions.className = 'lib-card-actions';
+    var pinBtn = document.createElement('button');
+    pinBtn.type = 'button';
+    pinBtn.className = 'lib-card-pin' + (isPinned ? ' pinned' : '');
+    pinBtn.textContent = isPinned ? '★' : '☆';
+    pinBtn.title = isPinned ? 'Unpin from home' : 'Pin to home (max 4)';
+    pinBtn.setAttribute('aria-label', pinBtn.title);
+    pinBtn.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      if(!App.Favorites) return;
+      if(!isPinned && App.Favorites.load().length >= 4) {
+        var toast = document.getElementById('copy-toast');
+        if(toast) {
+          toast.textContent = 'Max 4 favorites pinned — unpin one first';
+          toast.classList.remove('hidden');
+          setTimeout(function() { toast.classList.add('hidden'); toast.textContent = 'Copied summary to clipboard!'; }, 2200);
+        }
+        return;
+      }
+      App.Favorites.toggle(id);
+      renderCards();
+    });
+
+    var playBtn = document.createElement('button');
+    playBtn.type = 'button';
+    playBtn.className = 'lib-card-play';
+    playBtn.textContent = '▶';
+    playBtn.title = 'Start ' + meta.title;
+    playBtn.setAttribute('aria-label', 'Start ' + meta.title);
+    playBtn.addEventListener('click', function(ev) {
+      ev.stopPropagation();
+      applyPracticeFromCard(id, true);
+    });
+
+    actions.appendChild(pinBtn);
+    actions.appendChild(playBtn);
+    card.appendChild(actions);
+    return card;
+  }
+
+  function getAllSearchableIds() {
+    var ids = [
+      'adhd_sos','adhd_micro_box','adhd_fog_lift','adhd_just_five',
+      'r:adhd_ignition','r:adhd_rumination','r:adhd_task_switch',
+      'fourSevenEight','coherent','physio_sigh','box','a52','nadi_shodhana','bhramari','sleep_winddown',
+      'r:deep_reset','r:evening_slumber',
+      'pranayama','energize','kapalabhati','r:morning_charge',
+      'journey_d1','journey_d2','journey_d3','journey_d4','journey_d5','journey_d6','journey_d7',
+      'apnea_co2','apnea_o2'
+    ];
+    try {
+      var cp = JSON.parse(localStorage.getItem('whm_custom_presets') || '{}');
+      Object.keys(cp).sort().forEach(function(n) { ids.push('c:' + n); });
+    } catch(e) {}
+    if(App.Routines && App.Routines.getAll) {
+      App.Routines.getAll().forEach(function(r) {
+        if(!r.builtin && ids.indexOf(r.id) === -1) ids.push(r.id);
+      });
+    }
+    return ids;
+  }
+
+  function renderCards() {
+    var buckets = {
+      quick: ['adhd_sos','adhd_micro_box','adhd_fog_lift','adhd_just_five','r:adhd_ignition','r:adhd_rumination','r:adhd_task_switch'],
+      calm: ['fourSevenEight','coherent','physio_sigh','box','a52','nadi_shodhana','bhramari','sleep_winddown','r:deep_reset','r:evening_slumber'],
+      energy: ['pranayama','energize','kapalabhati','r:morning_charge'],
+      athletic: ['apnea_co2','apnea_o2'],
+      saved: []
+    };
+    try {
+      var cp = JSON.parse(localStorage.getItem('whm_custom_presets') || '{}');
+      Object.keys(cp).sort().forEach(function(n) { buckets.saved.push('c:' + n); });
+    } catch(e) {}
+    if(App.Routines && App.Routines.getAll) {
+      App.Routines.getAll().forEach(function(r) {
+        buckets.saved.push(r.id);
+      });
+    }
+
+    ['quick','calm','energy','athletic','saved'].forEach(function(cat) {
+      var grid = document.getElementById('lib-cards-' + cat);
+      if(!grid) return;
+      grid.innerHTML = '';
+      if(!buckets[cat].length) {
+        var empty = document.createElement('div');
+        empty.className = 'lib-empty';
+        empty.textContent = 'No custom presets yet. Save your tweaks inside Settings to see them here.';
+        grid.appendChild(empty);
+        return;
+      }
+      buckets[cat].forEach(function(id) {
+        grid.appendChild(buildPracticeCard(id));
+      });
+    });
+
+    /* 7-Day Journey compact strip inside Energy tab */
+    var jStrip = document.getElementById('lib-journey-strip');
+    if(jStrip) {
+      jStrip.innerHTML = '';
+      var jDone = (App.Presets && App.Presets.getJourneyDone) ? App.Presets.getJourneyDone() : {};
+      for(var d = 1; d <= 7; d++) {
+        (function(dayNum) {
+          var b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'lib-journey-pill' + (jDone[dayNum] ? ' done' : '');
+          b.textContent = (jDone[dayNum] ? '✓ ' : '') + 'D' + dayNum;
+          b.title = 'Load Journey Day ' + dayNum;
+          b.addEventListener('click', function() { applyPracticeFromCard('journey_d' + dayNum, false); });
+          jStrip.appendChild(b);
+        })(d);
+      }
+    }
+
+    /* BOLT Score quick launcher inside Athletic tab */
+    var boltCard = document.getElementById('lib-bolt-card');
+    if(boltCard) {
+      boltCard.innerHTML = '';
+      var latest = (App.Bolt && App.Bolt.getLatest) ? App.Bolt.getLatest() : 0;
+      var info = document.createElement('div');
+      info.className = 'lib-bolt-info';
+      var t = document.createElement('div');
+      t.className = 'lib-card-title';
+      t.textContent = '🫁 BOLT Score Baseline';
+      var s = document.createElement('div');
+      s.className = 'lib-card-sub';
+      s.textContent = latest > 0 ? ('Latest: ' + latest + 's — calibrates Adaptive Holds') : 'Guided exhale hold test to calibrate Adaptive Holds';
+      info.appendChild(t); info.appendChild(s);
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary';
+      btn.style.minHeight = '36px';
+      btn.style.fontSize = '0.78rem';
+      btn.textContent = latest > 0 ? 'Retest' : 'Measure';
+      btn.addEventListener('click', function() {
+        if(App.Session && App.Session.isActive()) return;
+        close();
+        if(App.Session && App.Session.startBolt) App.Session.startBolt();
+      });
+      boltCard.appendChild(info);
+      boltCard.appendChild(btn);
+    }
+  }
+
+  function setSearch(query) {
+    var q = String(query || '').trim().toLowerCase();
+    var sInp = document.getElementById('lib-search');
+    var sClear = document.getElementById('lib-search-clear');
+    var sRes = document.getElementById('lib-search-results');
+    if(sInp && sInp.value !== query) sInp.value = query;
+    if(sClear) sClear.classList.toggle('hidden', !q);
+    if(!sRes) return;
+    if(!q) {
+      sRes.innerHTML = '';
+      sRes.classList.add('hidden');
+      selectTab(activeLibTab);
+      return;
+    }
+    var matches = getAllSearchableIds().filter(function(id) {
+      var m = (App.Presets && App.Presets.getMeta) ? App.Presets.getMeta(id) : null;
+      if(!m) return false;
+      var hay = [m.title, m.sub, m.desc, m.badge, id, (m.tags || []).join(' ')].join(' ').toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    sRes.innerHTML = '';
+    if(!matches.length) {
+      var empty = document.createElement('div');
+      empty.className = 'lib-empty';
+      empty.textContent = 'No practices match "' + query.trim() + '". Try "sleep", "focus", "box", or "apnea".';
+      sRes.appendChild(empty);
+    } else {
+      matches.forEach(function(id) {
+        sRes.appendChild(buildPracticeCard(id));
+      });
+    }
+    sRes.classList.remove('hidden');
+    LIB_TABS.forEach(function(id) {
+      var pEl = document.getElementById('lib-panel-' + id);
+      if(pEl) { pEl.classList.add('hidden'); pEl.setAttribute('hidden', ''); }
+    });
+  }
+
+  function openDialog(tabName) {
     var dlg = document.getElementById('quick-reset-dialog');
     if(!dlg) return;
     syncLowStimPill();
+    if(App.Lens && App.Lens.syncUI) App.Lens.syncUI();
     var stepEl = document.getElementById('qr-next-step');
     if(stepEl) {
       try { stepEl.value = localStorage.getItem(STEP_SK) || ''; } catch(e) {}
     }
+    clearSearchUI();
+    renderCards();
+    selectTab(tabName || 'quick');
     if(typeof dlg.showModal === 'function') {
       if(!dlg.open) dlg.showModal();
     } else {
@@ -8603,9 +9474,19 @@ App.QuickReset = (function() {
     }
   }
 
+  function openQuickReset() {
+    openDialog('quick');
+  }
+
+  function openLibrary(tabName) {
+    var defTab = (App.Lens && App.Lens.getDefaultLibTab) ? App.Lens.getDefaultLibTab() : 'quick';
+    openDialog(tabName || defTab);
+  }
+
   function close() {
     var dlg = document.getElementById('quick-reset-dialog');
     if(!dlg) return;
+    clearSearchUI();
     if(typeof dlg.close === 'function') {
       if(dlg.open) dlg.close();
     } else {
@@ -8644,15 +9525,57 @@ App.QuickReset = (function() {
   }
 
   function init() {
+    var browseBtn = document.getElementById('btn-browse-practices');
     var openBtn = document.getElementById('btn-quick-reset');
     var sosBtn  = document.getElementById('btn-sos-instant');
     var closeBtn = document.getElementById('qr-close-btn');
     var lsBtn   = document.getElementById('qr-low-stim-toggle');
     var dlg     = document.getElementById('quick-reset-dialog');
+    var sInp    = document.getElementById('lib-search');
+    var sClear  = document.getElementById('lib-search-clear');
+    var buildRBtn = document.getElementById('btn-lib-open-routines');
 
-    if(openBtn) openBtn.addEventListener('click', open);
+    if(browseBtn) browseBtn.addEventListener('click', function() { openLibrary(); });
+    if(openBtn) openBtn.addEventListener('click', openQuickReset);
     if(sosBtn)  sosBtn.addEventListener('click', launchInstantSOS);
     if(closeBtn) closeBtn.addEventListener('click', close);
+    if(buildRBtn) buildRBtn.addEventListener('click', function() {
+      close();
+      if(App.SettingsDrawer && App.SettingsDrawer.open) App.SettingsDrawer.open('routines');
+    });
+
+    if(sInp) sInp.addEventListener('input', function() { setSearch(sInp.value); });
+    if(sClear) sClear.addEventListener('click', function() { setSearch(''); if(sInp && sInp.focus) sInp.focus(); });
+
+    ['all', 'calm', 'athletic', 'adhd'].forEach(function(lensKey) {
+      var lBtn = document.getElementById('lens-btn-' + lensKey);
+      if(lBtn) lBtn.addEventListener('click', function() {
+        if(App.Lens) App.Lens.set(lensKey);
+        selectTab(App.Lens ? App.Lens.getDefaultLibTab() : 'quick');
+        renderCards();
+      });
+    });
+
+    LIB_TABS.forEach(function(tabKey, idx) {
+      var tBtn = document.getElementById('lib-tab-' + tabKey);
+      if(!tBtn) return;
+      tBtn.addEventListener('click', function() {
+        clearSearchUI();
+        selectTab(tabKey);
+      });
+      tBtn.addEventListener('keydown', function(ev) {
+        var nextIdx = -1;
+        if(ev.key === 'ArrowRight') nextIdx = (idx + 1) % LIB_TABS.length;
+        else if(ev.key === 'ArrowLeft') nextIdx = (idx - 1 + LIB_TABS.length) % LIB_TABS.length;
+        else return;
+        ev.preventDefault();
+        clearSearchUI();
+        selectTab(LIB_TABS[nextIdx]);
+        var nb = document.getElementById('lib-tab-' + LIB_TABS[nextIdx]);
+        if(nb && nb.focus) nb.focus();
+      });
+    });
+
     if(lsBtn) {
       lsBtn.addEventListener('click', function() {
         var next = App.Config.get('lowStim') === 'on' ? 'off' : 'on';
@@ -8662,6 +9585,7 @@ App.QuickReset = (function() {
         if(sel) sel.value = next;
         if(App.Theme && App.Theme.applyLowStim) App.Theme.applyLowStim(next);
         if(App.UI && App.UI.syncGuideStyle) App.UI.syncGuideStyle();
+        if(App.SettingsDrawer && App.SettingsDrawer.syncDisclosures) App.SettingsDrawer.syncDisclosures();
         syncLowStimPill();
       });
     }
@@ -8693,11 +9617,22 @@ App.QuickReset = (function() {
   }
 
   return {
-    init: init, open: open, close: close,
+    init: init, open: openQuickReset, openLibrary: openLibrary, close: close,
+    selectTab: selectTab, setSearch: setSearch, renderCards: renderCards,
+    getActiveTab: function() { return activeLibTab; },
     launchState: launchState, launchInstantSOS: launchInstantSOS,
     setDuration: setDuration, getSelectedDuration: function() { return selectedDur; }
   };
 })();
+App.Library = {
+  init: function() {},
+  open: function(tabName) { return App.QuickReset.openLibrary(tabName); },
+  close: function() { return App.QuickReset.close(); },
+  selectTab: function(tabName) { return App.QuickReset.selectTab(tabName); },
+  setSearch: function(q) { return App.QuickReset.setSearch(q); },
+  renderCards: function() { return App.QuickReset.renderCards(); },
+  getActiveTab: function() { return App.QuickReset.getActiveTab(); }
+};
 
 /* ======== App.Guide (Easy Guide / Interactive Tutorial Mode) ======== */
 App.Guide = (function() {
@@ -8706,27 +9641,28 @@ App.Guide = (function() {
     {
       target: null,
       title: 'Welcome to Breathe',
-      body: 'Take a quick 30-second tour to learn where everything lives — presets, Quick Resets, sound mixing, and your Achievement Trees.'
+      body: 'Choose an optional Focus Lens to tailor defaults (you never lose any feature), or take a quick 30-second tour.',
+      extra: 'lens'
     },
     {
       target: 'circle-wrapper',
       title: 'Breathing Circle & Controls',
-      body: 'Follow the circle (or switch to Box, Triangle, or Infinity guides in Visuals). Press START to begin, tap the circle to end a hold, and use Space, P, H, or F for quick keyboard control.'
+      body: 'Follow the circle (or switch to Box, Triangle, or Infinity guides in Experience). Press START to begin, tap the circle to end a hold, and use Space, P, H, or F for quick keyboard control.'
     },
     {
       target: 'quick-reset-bar',
-      title: 'Quick Reset & Instant SOS',
-      body: 'Pick how you feel right now (Overwhelmed, Racing Mind, Scattered, Can\'t Sleep) to launch a matching reset with Auto, 5 Breaths, 1m–5m, or Longer (15m–1h) durations — without overwriting your saved settings.'
+      title: 'Practice Library & Quick Reset',
+      body: 'Tap the practice pill to browse every protocol by goal (Calm & Sleep, Energy, Athletic, Saved) or search by mood. Tap Quick Reset for instant state-first guidance or SOS 90s for immediate relief.'
     },
     {
       target: 'favorite-chips-bar',
       title: 'Pinned Favorites',
-      body: 'Keep up to 4 favorite protocols or Multi-Phase Routines one tap away on the home screen. Use the star button inside Settings to pin or unpin.'
+      body: 'Keep up to 4 favorite protocols or Multi-Phase Routines one tap away on the home screen. Star any practice in the Library or Settings to pin or unpin.'
     },
     {
       target: 'settings-toggle',
-      title: 'Settings & Time Budgets',
-      body: 'Open Settings to browse 6 tabs: Pattern (with 1m–2h Time Budgets), Holds & BOLT calibration, Routine Sequencer, Audio & Voice, Ambience Mixer (rain, bowls, offline brown/pink/green noise), and Visuals / Low-Stim mode.'
+      title: 'Streamlined 4-Tab Settings',
+      body: 'Customize inside 4 clean tabs: Session (tempo, Time Budgets & collapsible Holds/Advanced), Routines, Sound (voice, ambience & mix), and Experience (visual guides, Low-Stim, Sleep & Focus Lens).'
     },
     {
       target: 'quick-sound-btn',
@@ -8735,8 +9671,8 @@ App.Guide = (function() {
     },
     {
       target: 'stats-toggle',
-      title: 'Progress & Achievement Trees',
-      body: 'Track your 52-week heatmap, BOLT CO₂ baseline, 7-Day Intro Journey, and 4 Skill Trees (Retention, Relaxation, Explorer, Rhythm).',
+      title: '3-Tab Progress & Skill Trees',
+      body: 'Open Stats to switch between Overview (52-week heatmap & insights), Holds & History (BOLT baseline & session log), and Journey & Badges (7-Day Journey & 4 Skill Trees).',
       extra: 'finish'
     }
   ];
@@ -8817,6 +9753,31 @@ App.Guide = (function() {
       return;
     }
     extraEl.classList.remove('hidden');
+    if(step.extra === 'lens') {
+      var lGrid = document.createElement('div');
+      lGrid.className = 'lib-lens-bar';
+      var curLens = (App.Lens && App.Lens.get) ? App.Lens.get() : 'all';
+      [
+        ['all', '✨ All-in-One'],
+        ['calm', '🌊 Calm & Sleep'],
+        ['athletic', '🫁 Athletic'],
+        ['adhd', '⚡ ADHD & Focus']
+      ].forEach(function(pair) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lens-pill-btn' + (curLens === pair[0] ? ' active' : '');
+        b.setAttribute('data-lens', pair[0]);
+        b.setAttribute('aria-pressed', curLens === pair[0] ? 'true' : 'false');
+        b.textContent = pair[1];
+        b.addEventListener('click', function() {
+          if(App.Lens) App.Lens.set(pair[0]);
+          renderExtra(step);
+        });
+        lGrid.appendChild(b);
+      });
+      extraEl.appendChild(lGrid);
+      return;
+    }
     var keysWrap = document.createElement('div');
     keysWrap.className = 'guide-keys-grid';
     [['Space','Start/Pause/End Hold'], ['P','Pause'], ['H','Hold Now'], ['F','Finish'], ['Esc','Close']].forEach(function(pair) {
@@ -8962,6 +9923,7 @@ document.addEventListener('DOMContentLoaded', function() {
   App.Theme.init();
   App.UI.init();
   App.Config.populateInputs();
+  if(App.Lens && App.Lens.init) App.Lens.init();
   if(App.Routines && App.Routines.init) App.Routines.init();
   App.Presets.init();
   if(App.Favorites && App.Favorites.init) App.Favorites.init();
@@ -8993,16 +9955,20 @@ document.addEventListener('DOMContentLoaded', function() {
    'cfg-voice','cfg-vibration','cfg-ambience','cfg-ambience2','cfg-pacer','cfg-material','cfg-palette',
    'cfg-fullscreen','cfg-autodim','cfg-sleep','cfg-night-oled','cfg-flow',
    'cfg-guide-style','cfg-low-stim','cfg-grounding','cfg-time-timer',
-   'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal']
+   'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal','cfg-focus-lens']
     .forEach(function(id) {
       var el = document.getElementById(id);
       if(el) el.addEventListener('change', function() {
         var liveIds = ['cfg-palette','cfg-material','cfg-ambience','cfg-ambience2','cfg-voice','cfg-vibration',
                        'cfg-pacer','cfg-fullscreen','cfg-autodim','cfg-sleep','cfg-night-oled','cfg-flow',
                        'cfg-guide-style','cfg-low-stim','cfg-grounding','cfg-time-timer',
-                       'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal'];
+                       'cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal','cfg-focus-lens'];
         if(liveIds.indexOf(id) === -1) {
           if(App.Routines && App.Routines.clearActive) App.Routines.clearActive(true);
+        }
+        if(id === 'cfg-focus-lens' && App.Lens && App.Lens.set) {
+          App.Lens.set(el.value, { applyFavorites: false });
+          return;
         }
         App.Config.readFromInputs();
         App.Config.save();
@@ -9028,6 +9994,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if(App.SettingsDrawer) {
           App.SettingsDrawer.updateSummaryPill();
           App.SettingsDrawer.updatePresetBadge();
+          if(App.SettingsDrawer.syncDisclosures) App.SettingsDrawer.syncDisclosures();
         }
       });
     });
@@ -9347,8 +10314,10 @@ document.addEventListener('DOMContentLoaded', function() {
   }
   if(victoryStatsBtn) {
     victoryStatsBtn.addEventListener('click', function() {
+      var jWrap = document.getElementById('victory-journey-wrap');
+      var targetTab = (jWrap && !jWrap.classList.contains('hidden')) ? 'journey' : 'overview';
       App.UI.hideVictoryModal();
-      Stats.open();
+      Stats.open(targetTab);
     });
   }
   if(victoryNextDayBtn) {
@@ -9398,7 +10367,7 @@ document.addEventListener('DOMContentLoaded', function() {
   if(boltStatsBtn) {
     boltStatsBtn.addEventListener('click', function() {
       App.UI.hideBoltModal();
-      Stats.open();
+      Stats.open('holds');
     });
   }
   if(boltCloseBtn) {

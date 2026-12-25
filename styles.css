@@ -1745,8 +1745,10 @@ dialog#app-confirm-dialog::backdrop {
 .confirm-dialog-actions .btn { min-height: 38px; padding: 7px 14px; font-size: 0.8rem; }
 
 @media (forced-colors: active) {
-  .tab-btn[aria-selected="true"]::after { border-block-end: 3px solid Highlight; }
-  .fav-chip[aria-pressed="true"], .btn, .guide-header-btn, .qr-pill-btn, .qr-state-card { border: 2px solid Highlight; }
+  .tab-btn[aria-selected="true"]::after,
+  .lib-tab-btn[aria-selected="true"]::after,
+  .stats-tab-btn[aria-selected="true"]::after { border-block-end: 3px solid Highlight; }
+  .fav-chip[aria-pressed="true"], .lens-pill-btn[aria-pressed="true"], .btn, .guide-header-btn, .qr-pill-btn, .qr-state-card, .lib-practice-card { border: 2px solid Highlight; }
 }
 
 /* ============================================================
@@ -1777,11 +1779,12 @@ dialog#app-confirm-dialog::backdrop {
 dialog#quick-reset-dialog {
   margin: auto; border: 1px solid var(--color-border); border-radius: 16px;
   background: var(--color-surface); color: var(--color-text-primary);
-  padding: 18px; max-width: 480px; width: calc(100% - 28px);
+  padding: 18px; max-width: 620px; width: calc(100% - 24px);
+  max-height: min(86vh, 720px);
   box-shadow: 0 20px 55px rgba(0,0,0,0.68);
 }
 dialog#quick-reset-dialog[open] {
-  display: flex; flex-direction: column; gap: 12px;
+  display: flex; flex-direction: column; gap: 10px;
 }
 dialog#quick-reset-dialog:modal { overscroll-behavior: contain; }
 dialog#quick-reset-dialog::backdrop {
@@ -2245,3 +2248,237 @@ html[data-low-stim="on"] .guide-spotlight { box-shadow: 0 0 0 9999px rgba(0, 0, 
 @media (prefers-reduced-motion: reduce) {
   .guide-spotlight, .guide-dot, .achieve-branch-fill { transition: none !important; }
 }
+
+/* ============================================================
+   v4.2 UNIFIED PRACTICE LIBRARY, FOCUS LENS & PROGRESSIVE UI
+   ============================================================ */
+
+/* Compact Guide button on small screens */
+@media (max-width: 480px) {
+  .guide-btn-text { display: none; }
+}
+
+/* Home Browse Practices Pill */
+.qr-browse-pill {
+  border-color: color-mix(in oklab, var(--color-accent) 50%, var(--color-border));
+  background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+  color: var(--color-text-primary);
+}
+.browse-chevron { font-size: 0.7rem; opacity: 0.75; }
+
+/* Drawer Header Library Link & Pair Row */
+.drawer-preset-bar-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 6px;
+}
+.btn-drawer-browse {
+  background: color-mix(in oklab, var(--color-accent) 12%, transparent);
+  border: 1px solid color-mix(in oklab, var(--color-accent) 45%, var(--color-border));
+  color: var(--color-accent); font-size: 0.7rem; font-weight: 700;
+  padding: 3px 9px; border-radius: 10px; cursor: pointer; font-family: var(--font-stack);
+  transition: background 0.15s, border-color 0.15s;
+}
+.btn-drawer-browse:hover { background: color-mix(in oklab, var(--color-accent) 22%, transparent); }
+.setting-pair-row {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+}
+@media (max-width: 380px) {
+  .setting-pair-row { grid-template-columns: 1fr; }
+}
+.routine-chain-preview {
+  font-size: 0.72rem; color: var(--color-accent); font-weight: 600;
+  margin: 6px 0 2px; line-height: 1.4;
+}
+.routine-chain-preview:empty { display: none; }
+
+/* Native <details> Progressive Disclosures (Modern Web Guidance) */
+.settings-disclosure {
+  margin-top: 12px; border: 1px solid var(--color-border);
+  border-radius: 12px; background: color-mix(in oklab, var(--color-surface-raised) 55%, transparent);
+  overflow: clip;
+}
+.disclosure-summary {
+  list-style: none; display: flex; align-items: center; gap: 8px;
+  padding: 11px 14px; cursor: pointer; user-select: none;
+  font-size: 0.82rem; font-weight: 700; color: var(--color-text-primary);
+}
+.disclosure-summary::-webkit-details-marker { display: none; }
+.disclosure-summary::before {
+  content: ''; width: 7px; height: 7px; flex-shrink: 0;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg); opacity: 0.8;
+}
+details[open] > .disclosure-summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .disclosure-summary::before { transition: transform 0.2s ease; }
+  details::details-content {
+    interpolate-size: allow-keywords; overflow: clip; contain: layout;
+    transition: block-size, content-visibility, display;
+    transition-duration: 0.26s; transition-timing-function: ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+  details:not([open])::details-content { block-size: 0; }
+}
+.disclosure-title { min-width: 0; }
+.disclosure-badge {
+  margin-inline-start: auto; font-size: 0.68rem; font-weight: 600;
+  padding: 2px 8px; border-radius: 10px;
+  background: var(--color-surface-raised); border: 1px solid var(--color-border);
+  color: var(--color-text-secondary); white-space: nowrap;
+}
+.disclosure-body {
+  padding: 2px 12px 12px; border-top: 1px solid color-mix(in oklab, var(--color-border) 60%, transparent);
+}
+.disclosure-body .settings-card-grid { margin-top: 10px; }
+
+/* Unified Practice Library Interior */
+.lib-lens-bar {
+  display: flex; gap: 6px; flex-wrap: wrap;
+}
+.lens-pill-btn {
+  flex: 1 1 auto; min-width: 66px; padding: 5px 10px; border-radius: 999px;
+  border: 1px solid var(--color-border); background: var(--color-surface-raised);
+  color: var(--color-text-secondary); font-size: 0.72rem; font-weight: 600;
+  cursor: pointer; font-family: var(--font-stack);
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.lens-pill-btn:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.lens-pill-btn.active, .lens-pill-btn[aria-pressed="true"] {
+  border-color: var(--color-accent); color: var(--color-text-primary);
+  background: color-mix(in oklab, var(--color-accent) 18%, var(--color-surface-raised));
+}
+.lib-search-wrap { position: relative; display: flex; align-items: center; }
+.lib-search-wrap input[type="search"] {
+  width: 100%; background: var(--color-surface-raised); border: 1px solid var(--color-border);
+  border-radius: 10px; color: var(--color-text-primary); padding: 8px 32px 8px 12px;
+  font-size: 0.82rem; font-family: var(--font-stack);
+}
+.lib-search-wrap input[type="search"]:focus {
+  outline: none; border-color: var(--color-accent);
+}
+.lib-search-clear {
+  position: absolute; right: 6px; background: transparent; border: none;
+  color: var(--color-text-secondary); font-size: 1.1rem; line-height: 1;
+  width: 26px; height: 26px; cursor: pointer; border-radius: 50%;
+}
+.lib-search-clear:hover { color: var(--color-text-primary); background: rgba(255,255,255,0.08); }
+.lib-search-clear.hidden { display: none; }
+
+.lib-tab-bar, .stats-tabs-bar {
+  display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin;
+  border-bottom: 1px solid var(--color-border); padding-bottom: 0;
+  flex-shrink: 0;
+}
+.lib-tab-btn, .stats-tab-btn {
+  position: relative; flex: 0 0 auto; padding: 8px 12px;
+  background: transparent; border: none; color: var(--color-text-secondary);
+  font-size: 0.76rem; font-weight: 600; cursor: pointer;
+  font-family: var(--font-stack); white-space: nowrap;
+  transition: color 0.15s;
+}
+.lib-tab-btn:hover, .stats-tab-btn:hover { color: var(--color-text-primary); }
+.lib-tab-btn[aria-selected="true"], .stats-tab-btn[aria-selected="true"] {
+  color: var(--color-accent);
+}
+.lib-tab-btn[aria-selected="true"]::after, .stats-tab-btn[aria-selected="true"]::after {
+  content: ''; position: absolute; inset: auto 0 0;
+  border-block-end: 2.5px solid var(--color-accent);
+}
+.stats-tabs-bar { margin-bottom: 14px; }
+.stats-tab-btn { flex: 1 1 0; text-align: center; }
+.stats-panel.hidden { display: none; }
+
+.lib-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  display: flex; flex-direction: column; gap: 10px;
+  padding-right: 2px; overscroll-behavior: contain;
+}
+.lib-panel { display: flex; flex-direction: column; gap: 10px; }
+.lib-panel.hidden { display: none; }
+.lib-section-label {
+  font-size: 0.7rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--color-text-secondary); margin-top: 4px;
+}
+.lib-cards-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+}
+.lib-cards-grid.hidden { display: none; }
+@media (max-width: 520px) {
+  .lib-cards-grid { grid-template-columns: 1fr; }
+}
+.lib-practice-card {
+  display: flex; align-items: stretch; gap: 4px;
+  border-radius: 12px; border: 1px solid var(--color-border);
+  background: var(--color-surface-raised); overflow: hidden;
+  transition: border-color 0.15s, background 0.15s;
+}
+.lib-practice-card:hover { border-color: var(--color-accent); }
+.lib-practice-card.is-active {
+  border-color: var(--color-accent);
+  background: color-mix(in oklab, var(--color-accent) 10%, var(--color-surface-raised));
+}
+.lib-card-main {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column;
+  align-items: flex-start; gap: 4px; padding: 10px 8px 10px 11px;
+  background: transparent; border: none; color: inherit;
+  text-align: left; cursor: pointer; font-family: var(--font-stack);
+}
+.lib-card-top { display: flex; align-items: center; gap: 8px; width: 100%; }
+.lib-card-icon { font-size: 1.15rem; flex-shrink: 0; line-height: 1; }
+.lib-card-titles { min-width: 0; flex: 1; }
+.lib-card-title { font-size: 0.8rem; font-weight: 700; color: var(--color-text-primary); line-height: 1.2; }
+.lib-card-sub { font-size: 0.68rem; color: var(--color-text-secondary); line-height: 1.25; }
+.lib-card-desc { font-size: 0.69rem; color: var(--color-text-secondary); line-height: 1.32; }
+.lib-card-meta { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 2px; }
+.lib-badge {
+  font-size: 0.62rem; font-weight: 600; padding: 1px 6px; border-radius: 6px;
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.lib-badge-accent {
+  border-color: color-mix(in oklab, var(--color-accent) 40%, var(--color-border));
+  color: var(--color-accent);
+}
+.lib-card-actions {
+  display: flex; flex-direction: column; justify-content: space-between;
+  padding: 6px 6px 6px 0; gap: 4px; flex-shrink: 0;
+}
+.lib-card-pin, .lib-card-play {
+  width: 28px; height: 28px; border-radius: 8px;
+  border: 1px solid var(--color-border); background: var(--color-surface);
+  color: var(--color-text-secondary); font-size: 0.78rem;
+  cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.lib-card-pin:hover, .lib-card-play:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.lib-card-pin.pinned { color: var(--color-complete); border-color: color-mix(in oklab, var(--color-complete) 50%, var(--color-border)); }
+.lib-card-play { color: var(--color-accent); }
+.lib-journey-strip { display: flex; gap: 6px; flex-wrap: wrap; }
+.lib-journey-pill {
+  flex: 1 1 0; min-width: 44px; padding: 7px 6px; border-radius: 9px;
+  border: 1px solid var(--color-border); background: var(--color-surface-raised);
+  color: var(--color-text-secondary); font-size: 0.72rem; font-weight: 700;
+  cursor: pointer; font-family: var(--font-stack);
+}
+.lib-journey-pill:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+.lib-journey-pill.done {
+  border-color: color-mix(in oklab, var(--color-complete) 55%, var(--color-border));
+  color: var(--color-complete);
+}
+.lib-bolt-card {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 11px 12px; border-radius: 12px;
+  border: 1px solid var(--color-border); background: var(--color-surface-raised);
+}
+.lib-bolt-info { min-width: 0; }
+.lib-saved-toolbar { display: flex; justify-content: flex-end; }
+.lib-empty {
+  grid-column: 1 / -1; text-align: center; padding: 18px 12px;
+  font-size: 0.78rem; color: var(--color-text-secondary);
+  border: 1px dashed var(--color-border); border-radius: 10px;
+}
+
+/* Victory Collapsible Focus Bridge */
+.victory-focus-details { width: 100%; }
+.victory-focus-summary { padding: 2px 0; font-size: 0.78rem; }
+.victory-focus-body { display: flex; flex-direction: column; gap: 8px; padding-top: 8px; }

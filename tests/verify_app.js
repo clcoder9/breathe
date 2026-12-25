@@ -1012,7 +1012,7 @@ console.log('✓ All v3.1 regression tests verified.');
 console.log('--- v4.0 ADHD & Neuro-Inclusive Suite ---');
 
 // 15a. Static HTML/CSS/SW v4.0 checks
-assert(swCode.includes("CACHE_NAME = 'pranayama-v41'"), 'sw.js must use pranayama-v41 cache');
+assert(swCode.includes("CACHE_NAME = 'pranayama-v42'"), 'sw.js must use pranayama-v42 cache');
 assert(html.includes('id="quick-reset-dialog"'), 'HTML must include #quick-reset-dialog');
 assert(html.includes('id="focus-overlay"'), 'HTML must include #focus-overlay');
 assert(html.includes('id="session-time-timer"'), 'HTML must include #session-time-timer');
@@ -1358,4 +1358,156 @@ assert.strictEqual(elementsById['victory-journey-text'].textContent, '✨ Day 3 
 App.UI.hideVictoryModal();
 
 console.log('✓ v4.1 suite verified.');
+
+// 17. v4.2 Menu, Unified Library, Focus Lens & Progressive Disclosure Suite
+console.log('--- v4.2 Menu, Unified Library, Focus Lens & Disclosures ---');
+
+// 17a. Static checks: 4 drawer tabs, native <details> disclosures, unified library, lens bar, victory details
+['tab-session', 'tab-routines', 'tab-sound', 'tab-experience',
+ 'panel-session', 'panel-routines', 'panel-sound', 'panel-experience',
+ 'sec-holds', 'sec-advanced-pattern', 'sec-sound-mix', 'sec-sleep-habits',
+ 'btn-browse-practices', 'btn-drawer-browse', 'lib-search', 'lib-tab-bar', 'lib-lens-bar',
+ 'cfg-focus-lens', 'victory-focus-details', 'routine-chain-preview'
+].forEach(id => {
+  assert(html.includes('id="' + id + '"'), 'HTML must include #' + id);
+});
+// Verify NO headings inside <summary>
+const summaryMatches = html.match(/<summary[\s\S]*?<\/summary>/gi) || [];
+assert(summaryMatches.length >= 5, 'HTML must contain at least 5 <summary> disclosure triggers');
+summaryMatches.forEach(s => {
+  assert(!/<h[1-6]\b/i.test(s), '<summary> must not contain heading elements: ' + s);
+});
+
+// Verify zero duplicate IDs in index.html
+const idRegexAll = /\bid="([^"]+)"/g;
+const seenIds = new Set();
+const dupIds = [];
+let idM;
+const htmlNoComments = html.replace(/<!--[\s\S]*?-->/g, '');
+while ((idM = idRegexAll.exec(htmlNoComments)) !== null) {
+  if (seenIds.has(idM[1])) dupIds.push(idM[1]);
+  seenIds.add(idM[1]);
+}
+assert.strictEqual(dupIds.length, 0, 'index.html must have zero duplicate IDs (found: ' + dupIds.join(', ') + ')');
+
+// 17b. All 40 App.Config options preserved
+const allCfgIds = [
+  'cfg-breaths','cfg-breath-step','cfg-hold-start','cfg-hold-incr','cfg-rounds',
+  'cfg-inhale','cfg-exhale','cfg-pause-inhale','cfg-pause-exhale','cfg-recovery-hold',
+  'cfg-ramp','cfg-hold-mode','cfg-breath-style','cfg-voice','cfg-vibration',
+  'cfg-ambience','cfg-ambience2','cfg-vol-voice','cfg-vol-cues','cfg-vol-amb','cfg-vol-amb2',
+  'cfg-pacer','cfg-fullscreen','cfg-material','cfg-palette','cfg-autodim','cfg-sleep',
+  'cfg-night-oled','cfg-flow','cfg-guide-style','cfg-low-stim','cfg-grounding',
+  'cfg-time-timer','cfg-bilateral','cfg-focus-pulse','cfg-momentum-mode','cfg-weekly-goal',
+  'cfg-focus-lens'
+];
+allCfgIds.forEach(id => {
+  assert(htmlNoComments.includes('id="' + id + '"'), 'Config control #' + id + ' must be preserved');
+});
+
+// 17c. Unified Library & Quick Reset compatibility
+App.Lens.set('calm', { forceFavorites: false });
+assert.strictEqual(document.documentElement.getAttribute('data-lens'), 'calm', 'Lens must set data-lens="calm"');
+assert.strictEqual(App.Lens.getDefaultLibTab(), 'calm', 'Calm lens must default Library tab to calm');
+App.Library.open();
+assert.strictEqual(elementsById['quick-reset-dialog'].open, true, 'App.Library.open must open unified dialog');
+assert.strictEqual(App.Library.getActiveTab(), 'calm', 'App.Library.open must honor Calm lens default tab');
+App.Library.setSearch('apnea');
+assert(!elementsById['lib-search-results'].classList.contains('hidden'), 'Searching must unhide #lib-search-results');
+assert(elementsById['lib-search-results'].innerHTML.includes('CO₂ Tolerance Table'), 'Searching "apnea" must match CO₂ Tolerance Table');
+App.Library.setSearch('');
+assert(elementsById['lib-search-results'].classList.contains('hidden'), 'Clearing search must hide #lib-search-results');
+App.Library.close();
+App.QuickReset.open();
+assert.strictEqual(App.Library.getActiveTab(), 'quick', 'App.QuickReset.open must open directly to quick tab');
+App.QuickReset.close();
+
+// 17d. Focus Lens favorites default vs custom override + Backup v5 round-trip
+localStorage.removeItem('whm_favorites_custom');
+App.Lens.set('adhd', { applyFavorites: true });
+assert(App.Favorites.load().includes('adhd_sos'), 'ADHD lens must populate ADHD suggested favorites when not customized');
+App.Favorites.pin('box'); // marks whm_favorites_custom = '1' (already at 4? try unpin then pin)
+App.Favorites.unpin('adhd_just_five');
+App.Favorites.pin('box');
+const favsBeforeLensSwitch = App.Favorites.load();
+App.Lens.set('calm', { applyFavorites: true });
+assert.deepStrictEqual(App.Favorites.load(), favsBeforeLensSwitch, 'Switching lens must preserve user-customized favorites');
+const lensV5 = App.History.importData(JSON.stringify({ version: 5, history: [], config: { focusLens: 'athletic' } }), 'replace');
+assert(lensV5.success && App.Config.get('focusLens') === 'athletic', 'Backup v5 must preserve focusLens');
+App.Lens.set('all', { forceFavorites: true });
+localStorage.removeItem('whm_favorites_custom');
+
+// 17e. Progressive disclosure auto-open / collapse
+App.Presets.apply('box'); // 0s hold, standard mechanics
+App.Config.set('ambience2', 'off');
+App.Config.set('bilateralAudio', 'off');
+App.Config.set('focusPulse', 'off');
+App.SettingsDrawer.syncDisclosures();
+assert.strictEqual(elementsById['sec-holds'].open, false, 'Box (0s hold) on All lens must collapse #sec-holds');
+assert.strictEqual(elementsById['sec-advanced-pattern'].open, false, 'Standard mechanics must collapse #sec-advanced-pattern');
+assert.strictEqual(elementsById['sec-sound-mix'].open, false, 'No mix/entrainment must collapse #sec-sound-mix');
+
+App.Presets.apply('pranayama'); // 60s hold
+App.SettingsDrawer.syncDisclosures();
+assert.strictEqual(elementsById['sec-holds'].open, true, 'Pranayama (60s hold) must expand #sec-holds');
+
+App.Presets.apply('physio_sigh'); // doubleInhale
+App.Config.set('ambience2', 'rain');
+App.SettingsDrawer.syncDisclosures();
+assert.strictEqual(elementsById['sec-advanced-pattern'].open, true, 'doubleInhale must expand #sec-advanced-pattern');
+assert.strictEqual(elementsById['sec-sound-mix'].open, true, 'ambience2 must expand #sec-sound-mix');
+
+// Legacy tab alias mapping
+App.SettingsDrawer.selectTab('holds');
+assert.strictEqual(App.SettingsDrawer.getActiveTab(), 'session', 'Legacy "holds" tab must map to "session"');
+App.SettingsDrawer.selectTab('ambience');
+assert.strictEqual(App.SettingsDrawer.getActiveTab(), 'sound', 'Legacy "ambience" tab must map to "sound"');
+App.SettingsDrawer.selectTab('visuals');
+assert.strictEqual(App.SettingsDrawer.getActiveTab(), 'experience', 'Legacy "visuals" tab must map to "experience"');
+App.SettingsDrawer.selectTab('session');
+App.Config.set('ambience2', 'off');
+
+// 17f. Context-aware Victory Modal
+App.Presets.apply('sleep_winddown');
+App.UI.showVictoryModal({ sessionBest: 0, holds: [], targets: [], urges: [], rounds: 1, breaths: 20, durationSec: 280, isSleep: true, presetId: 'sleep_winddown', streak: 2 });
+assert.strictEqual(elementsById['v-lbl-best'].textContent, 'Duration', 'No-hold Victory must show Duration instead of Best Hold');
+assert.strictEqual(elementsById['v-lbl-retention'].textContent, 'Total Breaths', 'No-hold Victory must show Total Breaths');
+assert.strictEqual(elementsById['v-lbl-co2'].textContent, 'Breath Pace', 'No-hold Victory must show Breath Pace');
+assert.strictEqual(elementsById['victory-focus-details'].open, false, 'Sleep Victory must collapse Focus Bridge by default');
+App.UI.hideVictoryModal();
+
+App.Presets.apply('pranayama');
+App.UI.showVictoryModal({ sessionBest: 95, holds: [60, 75, 95], targets: [60, 75, 90], urges: [40], rounds: 3, breaths: 30, isSleep: false, presetId: 'pranayama', streak: 3 });
+assert.strictEqual(elementsById['v-lbl-best'].textContent, 'Best Hold', 'Retention Victory must show Best Hold');
+assert.strictEqual(elementsById['v-lbl-retention'].textContent, 'Total Retention', 'Retention Victory must show Total Retention');
+assert.strictEqual(elementsById['v-lbl-co2'].textContent, 'CO2 Tolerance', 'Retention Victory must show CO2 Tolerance');
+assert.strictEqual(elementsById['victory-focus-details'].open, true, 'Non-sleep Victory must keep Focus Bridge expanded');
+App.UI.hideVictoryModal();
+
+// 17g. 3-Tab Stats Overlay
+const { Stats } = sandbox;
+Stats.open('holds');
+assert.strictEqual(Stats.getActiveTab(), 'holds', 'Stats.open("holds") must activate holds tab');
+const statsKids = elementsById['stats-body'].children;
+const pOverview = statsKids.find(c => c.id === 'stats-panel-overview');
+const pHolds = statsKids.find(c => c.id === 'stats-panel-holds');
+const pJourney = statsKids.find(c => c.id === 'stats-panel-journey');
+assert(pOverview && pHolds && pJourney, 'Stats must render all 3 tab panels');
+assert(!pHolds.classList.contains('hidden'), 'Holds panel must be visible');
+assert(pOverview.classList.contains('hidden'), 'Overview panel must be hidden');
+Stats.selectTab('journey');
+assert.strictEqual(Stats.getActiveTab(), 'journey', 'Stats.selectTab("journey") must switch to journey');
+assert(!pJourney.classList.contains('hidden'), 'Journey panel must be visible after selectTab("journey")');
+assert(pHolds.classList.contains('hidden'), 'Holds panel must be hidden after selectTab("journey")');
+Stats.open('overview');
+Stats.close();
+
+// 17h. Home IDLE cleanliness: #btn-reset hidden in IDLE, visible when active
+App.Session.reset();
+assert(elementsById['btn-reset'].classList.contains('hidden'), '#btn-reset must be hidden in IDLE state');
+App.Session.start();
+assert(!elementsById['btn-reset'].classList.contains('hidden'), '#btn-reset must be visible during active session');
+App.Session.reset();
+
+console.log('✓ v4.2 Menu, Unified Library, Focus Lens & Disclosures verified.');
 console.log('\nALL TESTS PASSED SUCCESSFULLY!');

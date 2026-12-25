@@ -11,9 +11,9 @@
   <link rel="apple-touch-icon" href="icon-192.png">
   <title>Breathe</title>
   <script>
-    // Flash prevention: apply theme, accent palette & low-stim before paint
+    // Flash prevention: apply theme, accent palette, low-stim & focus lens before paint
     (function(){
-      var t = null, p = null, ls = null;
+      var t = null, p = null, ls = null, fl = null;
       try { t = localStorage.getItem('pranayama_theme'); } catch(e){}
       if(t === 'oled') document.documentElement.setAttribute('data-theme','oled');
       try {
@@ -22,10 +22,12 @@
           var parsedCfg = JSON.parse(cfgRaw);
           p = parsedCfg.palette;
           ls = parsedCfg.lowStim;
+          fl = parsedCfg.focusLens;
         }
       } catch(e){}
       if(p && p !== 'ocean') document.documentElement.setAttribute('data-palette', p);
       if(ls === 'on') document.documentElement.setAttribute('data-low-stim', 'on');
+      if(fl) document.documentElement.setAttribute('data-lens', fl);
     })();
   </script>
   <link rel="stylesheet" href="styles.css">
@@ -94,7 +96,10 @@
 
     <!-- PRESET SELECTION BAR -->
     <div class="drawer-preset-bar">
-      <div class="settings-group-title" style="margin-bottom:6px">Active Preset</div>
+      <div class="drawer-preset-bar-head">
+        <div class="settings-group-title" style="margin-bottom:0">Active Practice</div>
+        <button type="button" id="btn-drawer-browse" class="btn-drawer-browse" title="Browse Practice Library">Library &#9656;</button>
+      </div>
       <div class="preset-row">
         <select id="cfg-preset" aria-label="Breathing Preset">
           <option value="">Custom</option>
@@ -162,29 +167,21 @@
         </svg>
       </button>
       <nav id="settings-tab-bar" class="settings-tab-bar" role="tablist" aria-label="Settings Categories">
-        <button type="button" class="tab-btn active" role="tab" aria-selected="true" id="tab-pattern" data-tab="pattern">
+        <button type="button" class="tab-btn active" role="tab" aria-selected="true" id="tab-session" data-tab="session">
           <span class="tab-icon">🌬️</span>
-          <span class="tab-label">Pattern</span>
+          <span class="tab-label">Session</span>
         </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-holds" data-tab="holds">
-          <span class="tab-icon">⏱️</span>
-          <span class="tab-label">Holds</span>
-        </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-routine" data-tab="routine">
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-routines" data-tab="routines">
           <span class="tab-icon">⛓️</span>
-          <span class="tab-label">Routine</span>
+          <span class="tab-label">Routines</span>
         </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-audio" data-tab="audio">
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-sound" data-tab="sound">
           <span class="tab-icon">🔊</span>
-          <span class="tab-label">Audio</span>
+          <span class="tab-label">Sound</span>
         </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-ambience" data-tab="ambience">
-          <span class="tab-icon">🌊</span>
-          <span class="tab-label">Ambience</span>
-        </button>
-        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-visuals" data-tab="visuals">
-          <span class="tab-icon">🎨</span>
-          <span class="tab-label">Visuals</span>
+        <button type="button" class="tab-btn" role="tab" aria-selected="false" id="tab-experience" data-tab="experience">
+          <span class="tab-icon">✨</span>
+          <span class="tab-label">Experience</span>
         </button>
       </nav>
       <button type="button" id="tab-scroll-next" class="tab-scroll-btn tab-scroll-next" aria-label="Scroll settings tabs right" tabindex="-1" hidden>
@@ -196,10 +193,80 @@
 
     <!-- PANELS -->
     <div class="drawer-body">
-      <!-- 1. PATTERN -->
-      <section class="tab-panel active" id="panel-pattern" role="tabpanel" aria-labelledby="tab-pattern">
-        <div class="settings-group-title">Breathing Tempo & Cycle</div>
+      <!-- 1. SESSION (Essentials + Collapsible Holds & Advanced Mechanics) -->
+      <section class="tab-panel active" id="panel-session" role="tabpanel" aria-labelledby="tab-session">
+        <div class="settings-group-title">Breathing Tempo &amp; Length</div>
         <div class="settings-card-grid">
+          <div class="setting-pair-row">
+            <div class="setting-card">
+              <label for="cfg-inhale">Inhale (s)</label>
+              <div class="stepper-wrap">
+                <button type="button" class="stepper-btn btn-dec" data-target="cfg-inhale" aria-label="Decrease inhale duration">&minus;</button>
+                <input type="number" id="cfg-inhale" min="0.3" max="15" step="0.1" value="1.5">
+                <button type="button" class="stepper-btn btn-inc" data-target="cfg-inhale" aria-label="Increase inhale duration">&plus;</button>
+              </div>
+              <span class="setting-hint">Expansion</span>
+            </div>
+
+            <div class="setting-card">
+              <label for="cfg-exhale">Exhale (s)</label>
+              <div class="stepper-wrap">
+                <button type="button" class="stepper-btn btn-dec" data-target="cfg-exhale" aria-label="Decrease exhale duration">&minus;</button>
+                <input type="number" id="cfg-exhale" min="0.3" max="15" step="0.1" value="1.5">
+                <button type="button" class="stepper-btn btn-inc" data-target="cfg-exhale" aria-label="Increase exhale duration">&plus;</button>
+              </div>
+              <span class="setting-hint">Release</span>
+            </div>
+          </div>
+
+          <div class="setting-pair-row">
+            <div class="setting-card">
+              <label for="cfg-pause-inhale">Top Pause (s)</label>
+              <div class="stepper-wrap">
+                <button type="button" class="stepper-btn btn-dec" data-target="cfg-pause-inhale" aria-label="Decrease pause after inhale">&minus;</button>
+                <input type="number" id="cfg-pause-inhale" min="0" max="30" step="0.5" value="0">
+                <button type="button" class="stepper-btn btn-inc" data-target="cfg-pause-inhale" aria-label="Increase pause after inhale">&plus;</button>
+              </div>
+              <div class="chip-row">
+                <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="0">0s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="4">4s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="7">7s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="16">16s</button>
+              </div>
+            </div>
+
+            <div class="setting-card">
+              <label for="cfg-pause-exhale">Bottom Pause (s)</label>
+              <div class="stepper-wrap">
+                <button type="button" class="stepper-btn btn-dec" data-target="cfg-pause-exhale" aria-label="Decrease pause after exhale">&minus;</button>
+                <input type="number" id="cfg-pause-exhale" min="0" max="30" step="0.5" value="0">
+                <button type="button" class="stepper-btn btn-inc" data-target="cfg-pause-exhale" aria-label="Increase pause after exhale">&plus;</button>
+              </div>
+              <div class="chip-row">
+                <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="0">0s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="2">2s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="4">4s</button>
+                <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="8">8s</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="setting-card">
+            <label for="cfg-rounds">Rounds</label>
+            <div class="stepper-wrap">
+              <button type="button" class="stepper-btn btn-dec" data-target="cfg-rounds" aria-label="Decrease rounds">&minus;</button>
+              <input type="number" id="cfg-rounds" min="1" max="10" step="1" value="3">
+              <button type="button" class="stepper-btn btn-inc" data-target="cfg-rounds" aria-label="Increase rounds">&plus;</button>
+            </div>
+            <div class="chip-row">
+              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="1">1</button>
+              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="3">3</button>
+              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="4">4</button>
+              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="5">5</button>
+            </div>
+            <span class="setting-hint">Total cycles in session</span>
+          </div>
+
           <div class="setting-card">
             <label for="cfg-breaths">Breaths / Round</label>
             <div class="stepper-wrap">
@@ -231,190 +298,136 @@
             </div>
             <span class="setting-hint">Breaths per round or quick time-box duration</span>
           </div>
-
-          <div class="setting-card">
-            <label for="cfg-breath-step">Breath Step / Round</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-breath-step" aria-label="Decrease breath step">&minus;</button>
-              <input type="number" id="cfg-breath-step" min="-15" max="20" step="1" value="0">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-breath-step" aria-label="Increase breath step">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="-5">-5 (CO2)</button>
-              <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="-3">-3</button>
-              <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="0">0 (Steady)</button>
-              <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="5">+5</button>
-            </div>
-            <span class="setting-hint">Change breaths per round (negative for CO2 Apnea tables)</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-inhale">Inhale Duration (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-inhale" aria-label="Decrease inhale duration">&minus;</button>
-              <input type="number" id="cfg-inhale" min="0.3" max="15" step="0.1" value="1.5">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-inhale" aria-label="Increase inhale duration">&plus;</button>
-            </div>
-            <span class="setting-hint">Seconds per breath expansion</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-exhale">Exhale Duration (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-exhale" aria-label="Decrease exhale duration">&minus;</button>
-              <input type="number" id="cfg-exhale" min="0.3" max="15" step="0.1" value="1.5">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-exhale" aria-label="Increase exhale duration">&plus;</button>
-            </div>
-            <span class="setting-hint">Seconds per breath release</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-pause-inhale">Pause After Inhale (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-pause-inhale" aria-label="Decrease pause after inhale">&minus;</button>
-              <input type="number" id="cfg-pause-inhale" min="0" max="30" step="0.5" value="0">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-pause-inhale" aria-label="Increase pause after inhale">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="0">0s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="4">4s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="7">7s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-inhale" data-val="16">16s</button>
-            </div>
-            <span class="setting-hint">Top-of-breath pause (e.g. Box breathing, 1:4:2 Kumbhaka)</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-pause-exhale">Pause After Exhale (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-pause-exhale" aria-label="Decrease pause after exhale">&minus;</button>
-              <input type="number" id="cfg-pause-exhale" min="0" max="30" step="0.5" value="0">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-pause-exhale" aria-label="Increase pause after exhale">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="0">0s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="2">2s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="4">4s</button>
-              <button type="button" class="chip-btn" data-target="cfg-pause-exhale" data-val="8">8s</button>
-            </div>
-            <span class="setting-hint">Bottom-of-breath pause</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-breath-style">Breathing Mechanics</label>
-            <select id="cfg-breath-style">
-              <option value="standard">Standard (Continuous)</option>
-              <option value="doubleInhale">Double Inhale (Physiological Sigh)</option>
-              <option value="alternateNostril">Alternate Nostril (Nadi Shodhana)</option>
-              <option value="kapalabhati">Kapalabhati (Rapid Pump)</option>
-              <option value="bhramari">Bhramari (Humming Exhale)</option>
-            </select>
-            <span class="setting-hint">Specialized inhale, exhale, or nostril alternation mechanics</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-ramp">Tempo Ramp</label>
-            <select id="cfg-ramp">
-              <option value="off">Off (Steady)</option>
-              <option value="speedup">Speed up</option>
-              <option value="slowdown">Slow down</option>
-            </select>
-            <span class="setting-hint">Pacing progression across rounds</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-flow">Interactive Flow Mode</label>
-            <select id="cfg-flow">
-              <option value="off">Off (Standard passive pacer)</option>
-              <option value="on">On (Hold to Inhale, Release to Exhale)</option>
-            </select>
-            <span class="setting-hint">Measures tactile rhythm synchronization</span>
-          </div>
         </div>
+
+        <details id="sec-holds" class="settings-disclosure" open>
+          <summary class="disclosure-summary">
+            <span class="disclosure-title">Retention Holds &amp; BOLT</span>
+            <span id="badge-holds-state" class="disclosure-badge">60s</span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="settings-card-grid">
+              <div class="setting-card">
+                <label for="cfg-hold-mode">Hold Target Mode</label>
+                <select id="cfg-hold-mode">
+                  <option value="fixed">Fixed Target</option>
+                  <option value="adaptive">Adaptive (Auto-adjust)</option>
+                </select>
+                <span class="setting-hint" id="adaptive-preview-hint">Scale target to your actual breath capacity</span>
+              </div>
+
+              <div class="setting-card" id="card-hold-start">
+                <label for="cfg-hold-start">Initial Hold (s)</label>
+                <div class="stepper-wrap">
+                  <button type="button" class="stepper-btn btn-dec" data-target="cfg-hold-start" aria-label="Decrease hold start">&minus;</button>
+                  <input type="number" id="cfg-hold-start" min="0" max="600" step="5" value="60">
+                  <button type="button" class="stepper-btn btn-inc" data-target="cfg-hold-start" aria-label="Increase hold start">&plus;</button>
+                </div>
+                <div class="chip-row">
+                  <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="30">30s</button>
+                  <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="60">60s</button>
+                  <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="90">90s</button>
+                  <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="120">120s</button>
+                </div>
+                <span class="setting-hint">Round 1 retention target duration</span>
+              </div>
+
+              <div class="setting-card" id="card-hold-incr">
+                <label for="cfg-hold-incr">Hold Increment (s)</label>
+                <div class="stepper-wrap">
+                  <button type="button" class="stepper-btn btn-dec" data-target="cfg-hold-incr" aria-label="Decrease hold increment">&minus;</button>
+                  <input type="number" id="cfg-hold-incr" min="0" max="120" step="5" value="15">
+                  <button type="button" class="stepper-btn btn-inc" data-target="cfg-hold-incr" aria-label="Increase hold increment">&plus;</button>
+                </div>
+                <span class="setting-hint">Added duration per subsequent round</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-recovery-hold">Recovery Breath (s)</label>
+                <div class="stepper-wrap">
+                  <button type="button" class="stepper-btn btn-dec" data-target="cfg-recovery-hold" aria-label="Decrease recovery hold">&minus;</button>
+                  <input type="number" id="cfg-recovery-hold" min="5" max="60" step="1" value="15">
+                  <button type="button" class="stepper-btn btn-inc" data-target="cfg-recovery-hold" aria-label="Increase recovery hold">&plus;</button>
+                </div>
+                <div class="chip-row">
+                  <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="10">10s</button>
+                  <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="15">15s</button>
+                  <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="20">20s</button>
+                </div>
+                <span class="setting-hint">Post-retention recovery inhale hold</span>
+              </div>
+
+              <div class="setting-card">
+                <label>CO₂ Tolerance Baseline (BOLT)</label>
+                <button type="button" id="btn-start-bolt-settings" class="bolt-trigger-btn">
+                  <span>🫁</span> Measure BOLT Score
+                </button>
+                <span class="setting-hint" id="bolt-settings-hint">Resting exhale breath-hold to first urge (calibrates Adaptive Holds)</span>
+              </div>
+            </div>
+          </div>
+        </details>
+
+        <details id="sec-advanced-pattern" class="settings-disclosure">
+          <summary class="disclosure-summary">
+            <span class="disclosure-title">Advanced Mechanics &amp; Pacing</span>
+            <span id="badge-adv-pattern" class="disclosure-badge">Standard</span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="settings-card-grid">
+              <div class="setting-card">
+                <label for="cfg-breath-style">Breathing Mechanics</label>
+                <select id="cfg-breath-style">
+                  <option value="standard">Standard (Continuous)</option>
+                  <option value="doubleInhale">Double Inhale (Physiological Sigh)</option>
+                  <option value="alternateNostril">Alternate Nostril (Nadi Shodhana)</option>
+                  <option value="kapalabhati">Kapalabhati (Rapid Pump)</option>
+                  <option value="bhramari">Bhramari (Humming Exhale)</option>
+                </select>
+                <span class="setting-hint">Specialized inhale, exhale, or nostril alternation mechanics</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-breath-step">Breath Step / Round</label>
+                <div class="stepper-wrap">
+                  <button type="button" class="stepper-btn btn-dec" data-target="cfg-breath-step" aria-label="Decrease breath step">&minus;</button>
+                  <input type="number" id="cfg-breath-step" min="-15" max="20" step="1" value="0">
+                  <button type="button" class="stepper-btn btn-inc" data-target="cfg-breath-step" aria-label="Increase breath step">&plus;</button>
+                </div>
+                <div class="chip-row">
+                  <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="-5">-5 (CO2)</button>
+                  <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="-3">-3</button>
+                  <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="0">0 (Steady)</button>
+                  <button type="button" class="chip-btn" data-target="cfg-breath-step" data-val="5">+5</button>
+                </div>
+                <span class="setting-hint">Change breaths per round (negative for CO2 Apnea tables)</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-ramp">Tempo Ramp</label>
+                <select id="cfg-ramp">
+                  <option value="off">Off (Steady)</option>
+                  <option value="speedup">Speed up</option>
+                  <option value="slowdown">Slow down</option>
+                </select>
+                <span class="setting-hint">Pacing progression across rounds</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-flow">Interactive Flow Mode</label>
+                <select id="cfg-flow">
+                  <option value="off">Off (Standard passive pacer)</option>
+                  <option value="on">On (Hold to Inhale, Release to Exhale)</option>
+                </select>
+                <span class="setting-hint">Measures tactile rhythm synchronization</span>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
-      <!-- 2. HOLDS -->
-      <section class="tab-panel" id="panel-holds" role="tabpanel" aria-labelledby="tab-holds" hidden>
-        <div class="settings-group-title">Retention Holds & Rounds</div>
-        <div class="settings-card-grid">
-          <div class="setting-card">
-            <label for="cfg-rounds">Rounds</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-rounds" aria-label="Decrease rounds">&minus;</button>
-              <input type="number" id="cfg-rounds" min="1" max="10" step="1" value="3">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-rounds" aria-label="Increase rounds">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="1">1</button>
-              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="3">3</button>
-              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="4">4</button>
-              <button type="button" class="chip-btn" data-target="cfg-rounds" data-val="5">5</button>
-            </div>
-            <span class="setting-hint">Total cycles in session</span>
-          </div>
-
-          <div class="setting-card" id="card-hold-start">
-            <label for="cfg-hold-start">Initial Hold (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-hold-start" aria-label="Decrease hold start">&minus;</button>
-              <input type="number" id="cfg-hold-start" min="0" max="600" step="5" value="60">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-hold-start" aria-label="Increase hold start">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="30">30s</button>
-              <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="60">60s</button>
-              <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="90">90s</button>
-              <button type="button" class="chip-btn" data-target="cfg-hold-start" data-val="120">120s</button>
-            </div>
-            <span class="setting-hint">Round 1 retention target duration</span>
-          </div>
-
-          <div class="setting-card" id="card-hold-incr">
-            <label for="cfg-hold-incr">Hold Increment (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-hold-incr" aria-label="Decrease hold increment">&minus;</button>
-              <input type="number" id="cfg-hold-incr" min="0" max="120" step="5" value="15">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-hold-incr" aria-label="Increase hold increment">&plus;</button>
-            </div>
-            <span class="setting-hint">Added duration per subsequent round</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-hold-mode">Hold Target Mode</label>
-            <select id="cfg-hold-mode">
-              <option value="fixed">Fixed Target</option>
-              <option value="adaptive">Adaptive (Auto-adjust)</option>
-            </select>
-            <span class="setting-hint" id="adaptive-preview-hint">Scale target to your actual breath capacity</span>
-          </div>
-
-          <div class="setting-card">
-            <label>CO₂ Tolerance Baseline (BOLT)</label>
-            <button type="button" id="btn-start-bolt-settings" class="bolt-trigger-btn">
-              <span>🫁</span> Measure BOLT Score
-            </button>
-            <span class="setting-hint" id="bolt-settings-hint">Resting exhale breath-hold to first urge (calibrates Adaptive Holds)</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-recovery-hold">Recovery Breath (s)</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-recovery-hold" aria-label="Decrease recovery hold">&minus;</button>
-              <input type="number" id="cfg-recovery-hold" min="5" max="60" step="1" value="15">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-recovery-hold" aria-label="Increase recovery hold">&plus;</button>
-            </div>
-            <div class="chip-row">
-              <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="10">10s</button>
-              <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="15">15s</button>
-              <button type="button" class="chip-btn" data-target="cfg-recovery-hold" data-val="20">20s</button>
-            </div>
-            <span class="setting-hint">Post-retention recovery inhale hold</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 2b. ROUTINE BUILDER (F2) -->
-      <section class="tab-panel" id="panel-routine" role="tabpanel" aria-labelledby="tab-routine" hidden>
+      <!-- 2. ROUTINES BUILDER -->
+      <section class="tab-panel" id="panel-routines" role="tabpanel" aria-labelledby="tab-routines" hidden>
         <div class="settings-group-title">Multi-Phase Routine Sequencer</div>
         <div class="settings-card-grid">
           <div class="setting-card">
@@ -423,6 +436,7 @@
               <select id="routine-select"></select>
               <button type="button" id="btn-routine-delete" class="icon-btn hidden" title="Delete custom routine" aria-label="Delete custom routine">🗑</button>
             </div>
+            <div id="routine-chain-preview" class="routine-chain-preview"></div>
             <span class="setting-hint" id="routine-active-status">No routine active — select or build 2–6 chained protocols</span>
           </div>
 
@@ -452,9 +466,9 @@
         </div>
       </section>
 
-      <!-- 3. AUDIO -->
-      <section class="tab-panel" id="panel-audio" role="tabpanel" aria-labelledby="tab-audio" hidden>
-        <div class="settings-group-title">Voice Cues & Audio Feedback</div>
+      <!-- 3. SOUND (Voice + Primary Ambience + Collapsible Mix & Entrainment) -->
+      <section class="tab-panel" id="panel-sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
+        <div class="settings-group-title">Voice, Cues &amp; Ambience</div>
         <div class="settings-card-grid">
           <div class="setting-card">
             <label for="cfg-voice">Voice Guidance</label>
@@ -468,6 +482,18 @@
           </div>
 
           <div class="setting-card">
+            <label for="cfg-vol-voice">Voice Volume</label>
+            <input type="range" id="cfg-vol-voice" min="0" max="100" step="5" value="90">
+            <span class="setting-hint">Adjust spoken prompts loudness</span>
+          </div>
+
+          <div class="setting-card">
+            <label for="cfg-vol-cues">Chimes &amp; Cues Volume</label>
+            <input type="range" id="cfg-vol-cues" min="0" max="100" step="5" value="70">
+            <span class="setting-hint">Adjust bell and metronome sound</span>
+          </div>
+
+          <div class="setting-card">
             <label for="cfg-vibration">Vibration Haptics</label>
             <select id="cfg-vibration">
               <option value="on">On (Standard)</option>
@@ -477,44 +503,6 @@
             <span class="setting-hint">Tactile cues on transitions or full rhythmic cadence</span>
           </div>
 
-          <div class="setting-card">
-            <label for="cfg-bilateral">Bilateral Stereo Audio</label>
-            <select id="cfg-bilateral">
-              <option value="off">Off</option>
-              <option value="gentle">Gentle Breath Pan (L ↔ R)</option>
-              <option value="focus">Focus Bilateral Sweep</option>
-            </select>
-            <span class="setting-hint">Soft left-right stereo pacing to anchor wandering focus</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-focus-pulse">Isochronic Focus Pulse</label>
-            <select id="cfg-focus-pulse">
-              <option value="off">Off</option>
-              <option value="alpha">Alpha 10 Hz (Calm Focus)</option>
-              <option value="beta">Beta 16 Hz (Alert Focus)</option>
-            </select>
-            <span class="setting-hint">Subtle rhythmic entrainment tone layered under audio</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-vol-voice">Voice Volume</label>
-            <input type="range" id="cfg-vol-voice" min="0" max="100" step="5" value="90">
-            <span class="setting-hint">Adjust spoken prompts loudness</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-vol-cues">Chimes & Cues Volume</label>
-            <input type="range" id="cfg-vol-cues" min="0" max="100" step="5" value="70">
-            <span class="setting-hint">Adjust bell and metronome sound</span>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4. AMBIENCE -->
-      <section class="tab-panel" id="panel-ambience" role="tabpanel" aria-labelledby="tab-ambience" hidden>
-        <div class="settings-group-title">Background Soundscapes</div>
-        <div class="settings-card-grid">
           <div class="setting-card">
             <label for="cfg-ambience">Primary Ambience</label>
             <div class="amb-row">
@@ -551,108 +539,79 @@
             <input type="range" id="cfg-vol-amb" min="0" max="100" step="5" value="50">
             <span class="setting-hint">Base soundscape level</span>
           </div>
-
-          <div class="setting-card">
-            <label for="cfg-ambience2">Secondary Sound (Mix)</label>
-            <div class="amb-row">
-              <select id="cfg-ambience2">
-                <option value="off">Off</option>
-                <optgroup label="ADHD Focus Noise (Offline)">
-                  <option value="brown">Brown Noise (Deep Calm)</option>
-                  <option value="pink">Pink Noise (Balanced)</option>
-                  <option value="green">Green Noise (Mid-Band)</option>
-                </optgroup>
-                <optgroup label="Nature Soundscapes (CC0)">
-                  <option value="ocean">Ocean Waves</option>
-                  <option value="rain">Gentle Rain</option>
-                  <option value="stream">Mountain Stream</option>
-                  <option value="forest">Woodland Birds &amp; Breeze</option>
-                  <option value="fire">Crackling Campfire</option>
-                  <option value="wind">Alpine Pines Wind</option>
-                </optgroup>
-                <optgroup label="Breathwork &amp; Meditation">
-                  <option value="bowls">Tibetan Singing Bowls</option>
-                  <option value="theta">Theta Retention Drone</option>
-                  <option value="harmonic">Warm Harmonic Pad</option>
-                  <option value="delta">Deep Sleep Velvet</option>
-                </optgroup>
-              </select>
-              <button type="button" class="amb-preview" id="btn-amb2-preview" title="Preview 5s" aria-label="Preview ambience mix">&#9654;</button>
-            </div>
-            <span class="setting-hint">Layer a second complementary soundscape</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-vol-amb2">Secondary Volume</label>
-            <input type="range" id="cfg-vol-amb2" min="0" max="100" step="5" value="50">
-            <span class="setting-hint">Layer soundscape level</span>
-          </div>
         </div>
+
+        <details id="sec-sound-mix" class="settings-disclosure">
+          <summary class="disclosure-summary">
+            <span class="disclosure-title">Layer Mix &amp; Focus Entrainment</span>
+            <span id="badge-sound-mix" class="disclosure-badge">Off</span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="settings-card-grid">
+              <div class="setting-card">
+                <label for="cfg-ambience2">Secondary Sound (Mix)</label>
+                <div class="amb-row">
+                  <select id="cfg-ambience2">
+                    <option value="off">Off</option>
+                    <optgroup label="ADHD Focus Noise (Offline)">
+                      <option value="brown">Brown Noise (Deep Calm)</option>
+                      <option value="pink">Pink Noise (Balanced)</option>
+                      <option value="green">Green Noise (Mid-Band)</option>
+                    </optgroup>
+                    <optgroup label="Nature Soundscapes (CC0)">
+                      <option value="ocean">Ocean Waves</option>
+                      <option value="rain">Gentle Rain</option>
+                      <option value="stream">Mountain Stream</option>
+                      <option value="forest">Woodland Birds &amp; Breeze</option>
+                      <option value="fire">Crackling Campfire</option>
+                      <option value="wind">Alpine Pines Wind</option>
+                    </optgroup>
+                    <optgroup label="Breathwork &amp; Meditation">
+                      <option value="bowls">Tibetan Singing Bowls</option>
+                      <option value="theta">Theta Retention Drone</option>
+                      <option value="harmonic">Warm Harmonic Pad</option>
+                      <option value="delta">Deep Sleep Velvet</option>
+                    </optgroup>
+                  </select>
+                  <button type="button" class="amb-preview" id="btn-amb2-preview" title="Preview 5s" aria-label="Preview ambience mix">&#9654;</button>
+                </div>
+                <span class="setting-hint">Layer a second complementary soundscape</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-vol-amb2">Secondary Volume</label>
+                <input type="range" id="cfg-vol-amb2" min="0" max="100" step="5" value="50">
+                <span class="setting-hint">Layer soundscape level</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-bilateral">Bilateral Stereo Audio</label>
+                <select id="cfg-bilateral">
+                  <option value="off">Off</option>
+                  <option value="gentle">Gentle Breath Pan (L ↔ R)</option>
+                  <option value="focus">Focus Bilateral Sweep</option>
+                </select>
+                <span class="setting-hint">Soft left-right stereo pacing to anchor wandering focus</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-focus-pulse">Isochronic Focus Pulse</label>
+                <select id="cfg-focus-pulse">
+                  <option value="off">Off</option>
+                  <option value="alpha">Alpha 10 Hz (Calm Focus)</option>
+                  <option value="beta">Beta 16 Hz (Alert Focus)</option>
+                </select>
+                <span class="setting-hint">Subtle rhythmic entrainment tone layered under audio</span>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
 
-      <!-- 5. VISUALS -->
-      <section class="tab-panel" id="panel-visuals" role="tabpanel" aria-labelledby="tab-visuals" hidden>
-        <div class="settings-group-title">Visuals & Display Environment</div>
+      <!-- 4. EXPERIENCE (Visual Guide, Sensory Comfort & Collapsible Sleep/Display/Lens) -->
+      <section class="tab-panel" id="panel-experience" role="tabpanel" aria-labelledby="tab-experience" hidden>
+        <div class="settings-group-title">Visual Guide &amp; Look</div>
         <div class="settings-card-grid">
-          <div class="setting-card">
-            <label for="cfg-palette">Accent Color Palette</label>
-            <select id="cfg-palette">
-              <option value="ocean">Ocean (Cyan &amp; Amber)</option>
-              <option value="ember">Ember (Coral &amp; Gold)</option>
-              <option value="forest">Forest (Emerald &amp; Sage)</option>
-              <option value="amethyst">Amethyst (Violet &amp; Rose)</option>
-              <option value="monochrome">Monochrome (Silver &amp; Slate)</option>
-            </select>
-            <span class="setting-hint">Applies across Dark and OLED modes</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-material">Blob Material Look</label>
-            <select id="cfg-material">
-              <option value="chrome">Chrome</option>
-              <option value="gold">Gold</option>
-              <option value="lava">Lava</option>
-              <option value="aurora">Aurora</option>
-            </select>
-            <span class="setting-hint">Shader style for fluid breathing visual</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-pacer">Breath Pacer</label>
-            <select id="cfg-pacer">
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-            <span class="setting-hint">Outer circular timing guide arc</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-autodim">Auto-Dim on Retention</label>
-            <select id="cfg-autodim">
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-            <span class="setting-hint">Fades screen during deep breath holds</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-night-oled">Night OLED (21–7)</label>
-            <select id="cfg-night-oled">
-              <option value="off">Off</option>
-              <option value="on">On</option>
-            </select>
-            <span class="setting-hint">Auto true-black theme at nighttime</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-sleep">Sleep Mode</label>
-            <select id="cfg-sleep">
-              <option value="off">Off</option>
-              <option value="on">On</option>
-            </select>
-            <span class="setting-hint">Keep ambience looping after session</span>
-          </div>
-
           <div class="setting-card">
             <label for="cfg-guide-style">Visual Guide Shape</label>
             <select id="cfg-guide-style">
@@ -665,6 +624,41 @@
             <span class="setting-hint">Geometric path tracer or minimal visual anchor</span>
           </div>
 
+          <div class="setting-card">
+            <label for="cfg-palette">Accent Color Palette</label>
+            <select id="cfg-palette">
+              <option value="ocean">Ocean (Cyan &amp; Amber)</option>
+              <option value="ember">Ember (Coral &amp; Gold)</option>
+              <option value="forest">Forest (Emerald &amp; Sage)</option>
+              <option value="amethyst">Amethyst (Violet &amp; Rose)</option>
+              <option value="monochrome">Monochrome (Silver &amp; Slate)</option>
+            </select>
+            <span class="setting-hint">Applies across Dark and OLED modes</span>
+          </div>
+
+          <div class="setting-card" id="card-material">
+            <label for="cfg-material">Blob Material Look</label>
+            <select id="cfg-material">
+              <option value="chrome">Chrome</option>
+              <option value="gold">Gold</option>
+              <option value="lava">Lava</option>
+              <option value="aurora">Aurora</option>
+            </select>
+            <span class="setting-hint">Shader style for fluid breathing orb (when 3D orb active)</span>
+          </div>
+
+          <div class="setting-card">
+            <label for="cfg-pacer">Breath Pacer</label>
+            <select id="cfg-pacer">
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+            <span class="setting-hint">Outer circular timing guide arc</span>
+          </div>
+        </div>
+
+        <div class="settings-group-title" style="margin-top:16px">Sensory Comfort &amp; Focus</div>
+        <div class="settings-card-grid">
           <div class="setting-card">
             <label for="cfg-low-stim">Low-Stimulation Mode</label>
             <select id="cfg-low-stim">
@@ -694,35 +688,83 @@
           </div>
 
           <div class="setting-card">
-            <label for="cfg-momentum-mode">Momentum Display</label>
-            <select id="cfg-momentum-mode">
-              <option value="grace">Grace Streak (1-Day Shield)</option>
-              <option value="weekly">Weekly Rhythm (Days/Week)</option>
-              <option value="classic">Classic Daily Streak</option>
-              <option value="hidden">Hidden (Zero Pressure)</option>
-            </select>
-            <span class="setting-hint">Anti-shame consistency display in top bar</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-weekly-goal">Weekly Rhythm Goal</label>
-            <div class="stepper-wrap">
-              <button type="button" class="stepper-btn btn-dec" data-target="cfg-weekly-goal" aria-label="Decrease weekly goal">&minus;</button>
-              <input type="number" id="cfg-weekly-goal" min="1" max="7" step="1" value="4">
-              <button type="button" class="stepper-btn btn-inc" data-target="cfg-weekly-goal" aria-label="Increase weekly goal">&plus;</button>
-            </div>
-            <span class="setting-hint">Target practice days per week (1–7)</span>
-          </div>
-
-          <div class="setting-card">
-            <label for="cfg-fullscreen">Fullscreen Mode</label>
-            <select id="cfg-fullscreen">
-              <option value="off">Off</option>
+            <label for="cfg-autodim">Auto-Dim on Retention</label>
+            <select id="cfg-autodim">
               <option value="on">On</option>
+              <option value="off">Off</option>
             </select>
-            <span class="setting-hint">Immersion mode without browser chrome</span>
+            <span class="setting-hint">Fades screen during deep breath holds</span>
           </div>
         </div>
+
+        <details id="sec-sleep-habits" class="settings-disclosure">
+          <summary class="disclosure-summary">
+            <span class="disclosure-title">Sleep, Display, Habits &amp; Focus Lens</span>
+            <span id="badge-sleep-habits" class="disclosure-badge">All-in-One</span>
+          </summary>
+          <div class="disclosure-body">
+            <div class="settings-card-grid">
+              <div class="setting-card">
+                <label for="cfg-focus-lens">Home Focus Lens</label>
+                <select id="cfg-focus-lens">
+                  <option value="all">All-in-One (Balanced)</option>
+                  <option value="calm">Calm &amp; Sleep</option>
+                  <option value="athletic">Athletic &amp; Mastery</option>
+                  <option value="adhd">ADHD &amp; Focus</option>
+                </select>
+                <span class="setting-hint">Tailors default Library tab, suggested pins &amp; expanded sections (hides nothing)</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-sleep">Sleep Mode</label>
+                <select id="cfg-sleep">
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                </select>
+                <span class="setting-hint">Keep ambience looping after session</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-night-oled">Night OLED (21–7)</label>
+                <select id="cfg-night-oled">
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                </select>
+                <span class="setting-hint">Auto true-black theme at nighttime</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-fullscreen">Fullscreen Mode</label>
+                <select id="cfg-fullscreen">
+                  <option value="off">Off</option>
+                  <option value="on">On</option>
+                </select>
+                <span class="setting-hint">Immersion mode without browser chrome</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-momentum-mode">Momentum Display</label>
+                <select id="cfg-momentum-mode">
+                  <option value="grace">Grace Streak (1-Day Shield)</option>
+                  <option value="weekly">Weekly Rhythm (Days/Week)</option>
+                  <option value="classic">Classic Daily Streak</option>
+                  <option value="hidden">Hidden (Zero Pressure)</option>
+                </select>
+                <span class="setting-hint">Anti-shame consistency display in top bar</span>
+              </div>
+
+              <div class="setting-card">
+                <label for="cfg-weekly-goal">Weekly Rhythm Goal</label>
+                <div class="stepper-wrap">
+                  <button type="button" class="stepper-btn btn-dec" data-target="cfg-weekly-goal" aria-label="Decrease weekly goal">&minus;</button>
+                  <input type="number" id="cfg-weekly-goal" min="1" max="7" step="1" value="4">
+                  <button type="button" class="stepper-btn btn-inc" data-target="cfg-weekly-goal" aria-label="Increase weekly goal">&plus;</button>
+                </div>
+                <span class="setting-hint">Target practice days per week (1–7)</span>
+              </div>
+            </div>
+          </div>
+        </details>
       </section>
     </div>
 
@@ -748,7 +790,7 @@
         </button>
         <button type="button" id="guide-toggle-btn" class="guide-header-btn" aria-label="Open interactive app guide" title="App Guide &amp; Shortcuts">
           <span aria-hidden="true">?</span>
-          <span>Guide</span>
+          <span class="guide-btn-text">Guide</span>
         </button>
         <!-- [BLE_HR_DISABLED] Heart rate monitor temporarily commented out until hardware sensor is available for testing.
         <div class="hr-wrap">
@@ -836,11 +878,16 @@
 
   <!-- MAIN CONTENT -->
   <main id="main" role="main">
-    <div id="favorite-chips-bar" class="favorite-chips-bar" aria-label="Pinned Favorites"></div>
-    <div id="quick-reset-bar" class="quick-reset-bar" aria-label="Quick Resets">
+    <div id="quick-reset-bar" class="quick-reset-bar" aria-label="Practice switcher and quick resets">
+      <button type="button" id="btn-browse-practices" class="qr-pill-btn qr-browse-pill" aria-label="Browse all breathing practices" title="Open Practice Library">
+        <span id="browse-pill-icon" aria-hidden="true">🔥</span>
+        <span id="browse-pill-label">Pranayama</span>
+        <span class="browse-chevron" aria-hidden="true">&#9662;</span>
+      </button>
       <button type="button" id="btn-quick-reset" class="qr-pill-btn">⚡ Quick Reset</button>
       <button type="button" id="btn-sos-instant" class="qr-pill-btn qr-sos-pill">🫧 SOS 90s</button>
     </div>
+    <div id="favorite-chips-bar" class="favorite-chips-bar" aria-label="Pinned Favorites"></div>
     <div id="routine-stage-pill" class="routine-stage-pill hidden"></div>
     <div id="round-indicator" aria-live="polite"></div>
     <div id="session-time-timer" class="session-time-timer hidden" role="progressbar" aria-label="Session time remaining" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
@@ -958,22 +1005,22 @@
       <div class="victory-metrics-grid">
         <div class="v-metric-tile">
           <div class="v-metric-val" id="v-val-best">0s</div>
-          <div class="v-metric-lbl">Best Hold</div>
+          <div class="v-metric-lbl" id="v-lbl-best">Best Hold</div>
           <div class="v-metric-sub" id="v-sub-best">Session Peak</div>
         </div>
         <div class="v-metric-tile">
           <div class="v-metric-val" id="v-val-retention">0:00</div>
-          <div class="v-metric-lbl">Total Retention</div>
+          <div class="v-metric-lbl" id="v-lbl-retention">Total Retention</div>
           <div class="v-metric-sub" id="v-sub-breaths">90 Breaths</div>
         </div>
         <div class="v-metric-tile">
           <div class="v-metric-val" id="v-val-streak">🔥 1</div>
-          <div class="v-metric-lbl">Day Streak</div>
+          <div class="v-metric-lbl" id="v-lbl-streak">Day Streak</div>
           <div class="v-metric-sub" id="v-sub-streak">Active</div>
         </div>
         <div class="v-metric-tile">
           <div class="v-metric-val" id="v-val-co2">–</div>
-          <div class="v-metric-lbl">CO2 Tolerance</div>
+          <div class="v-metric-lbl" id="v-lbl-co2">CO2 Tolerance</div>
           <div class="v-metric-sub" id="v-sub-co2">First Urge</div>
         </div>
       </div>
@@ -1014,26 +1061,30 @@
 
       <!-- Breathe -> Focus Bridge -->
       <div id="victory-focus-wrap" class="victory-focus-card">
-        <div class="v-section-title" style="margin-bottom:6px">
-          <span>🎯 Focus Bridge — Start Your Next Step</span>
-        </div>
-        <label for="v-focus-step-input" class="sr-only">Next tiny step</label>
-        <input type="text" id="v-focus-step-input" maxlength="80" placeholder="Optional: pin one tiny next step..." autocomplete="off">
-        <div class="v-focus-opts">
-          <div class="v-focus-durs" role="group" aria-label="Focus duration">
-            <button type="button" class="v-focus-dur-btn" data-fmin="15">15m</button>
-            <button type="button" class="v-focus-dur-btn active" data-fmin="25">25m</button>
-            <button type="button" class="v-focus-dur-btn" data-fmin="45">45m</button>
+        <details id="victory-focus-details" class="victory-focus-details" open>
+          <summary class="disclosure-summary victory-focus-summary">
+            <span class="disclosure-title">🎯 Focus Bridge &mdash; Start Your Next Step</span>
+          </summary>
+          <div class="victory-focus-body">
+            <label for="v-focus-step-input" class="sr-only">Next tiny step</label>
+            <input type="text" id="v-focus-step-input" maxlength="80" placeholder="Optional: pin one tiny next step..." autocomplete="off">
+            <div class="v-focus-opts">
+              <div class="v-focus-durs" role="group" aria-label="Focus duration">
+                <button type="button" class="v-focus-dur-btn" data-fmin="15">15m</button>
+                <button type="button" class="v-focus-dur-btn active" data-fmin="25">25m</button>
+                <button type="button" class="v-focus-dur-btn" data-fmin="45">45m</button>
+              </div>
+              <select id="v-focus-sigh" aria-label="Micro-sigh reset interval">
+                <option value="15" selected>Sigh every 15m</option>
+                <option value="10">Sigh every 10m</option>
+                <option value="20">Sigh every 20m</option>
+                <option value="0">Sigh nudge Off</option>
+              </select>
+              <button type="button" id="v-focus-brown" class="v-focus-toggle active" aria-pressed="true">Brown Noise</button>
+            </div>
+            <button type="button" id="btn-start-focus" class="btn btn-primary" style="width:100%;min-height:40px;font-size:0.84rem;">Start Focus Timer &rarr;</button>
           </div>
-          <select id="v-focus-sigh" aria-label="Micro-sigh reset interval">
-            <option value="15" selected>Sigh every 15m</option>
-            <option value="10">Sigh every 10m</option>
-            <option value="20">Sigh every 20m</option>
-            <option value="0">Sigh nudge Off</option>
-          </select>
-          <button type="button" id="v-focus-brown" class="v-focus-toggle active" aria-pressed="true">Brown Noise</button>
-        </div>
-        <button type="button" id="btn-start-focus" class="btn btn-primary" style="width:100%;min-height:40px;font-size:0.84rem;">Start Focus Timer &rarr;</button>
+        </details>
       </div>
 
       <!-- Feeling row integrated into victory card -->
@@ -1140,15 +1191,29 @@
     </div>
   </div>
 
-  <!-- STATE-FIRST QUICK RESET DIALOG -->
+  <!-- UNIFIED PRACTICE LIBRARY & QUICK RESET DIALOG -->
   <dialog id="quick-reset-dialog" closedby="any" aria-labelledby="qr-dialog-title">
     <div class="qr-header">
-      <h1 id="qr-dialog-title">Quick Reset</h1>
+      <h1 id="qr-dialog-title">Practice Library</h1>
       <div class="qr-header-actions">
         <button type="button" id="qr-low-stim-toggle" class="qr-toggle-pill" aria-pressed="false">Low-Stim</button>
-        <button type="button" id="qr-close-btn" class="icon-btn" aria-label="Close quick reset" title="Close">&times;</button>
+        <button type="button" id="qr-close-btn" class="icon-btn" aria-label="Close practice library" title="Close">&times;</button>
       </div>
     </div>
+
+    <div id="lib-lens-bar" class="lib-lens-bar" role="group" aria-label="Focus Lens">
+      <button type="button" id="lens-btn-all" class="lens-pill-btn active" data-lens="all" aria-pressed="true">✨ All</button>
+      <button type="button" id="lens-btn-calm" class="lens-pill-btn" data-lens="calm" aria-pressed="false">🌊 Calm</button>
+      <button type="button" id="lens-btn-athletic" class="lens-pill-btn" data-lens="athletic" aria-pressed="false">🫁 Athletic</button>
+      <button type="button" id="lens-btn-adhd" class="lens-pill-btn" data-lens="adhd" aria-pressed="false">⚡ ADHD</button>
+    </div>
+
+    <div class="lib-search-wrap">
+      <label for="lib-search" class="sr-only">Search practices by mood or technique</label>
+      <input type="search" id="lib-search" placeholder="Search by mood or technique (sleep, panic, box, apnea…)" autocomplete="off">
+      <button type="button" id="lib-search-clear" class="lib-search-clear hidden" aria-label="Clear search">&times;</button>
+    </div>
+
     <div class="qr-dur-row" role="group" aria-label="Session length">
       <button type="button" class="qr-dur-btn active" data-qr-dur="auto">Auto</button>
       <button type="button" class="qr-dur-btn" data-qr-dur="just5">5 Breaths</button>
@@ -1162,41 +1227,81 @@
         <option value="3600">1h</option>
       </select>
     </div>
-    <div class="qr-state-grid">
-      <button type="button" class="qr-state-card" data-qr-state="overwhelmed">
-        <span class="qr-state-icon">🫧</span>
-        <span class="qr-state-title">Overwhelmed / Panic</span>
-        <span class="qr-state-sub">Physiological Sigh + somatic release</span>
-      </button>
-      <button type="button" class="qr-state-card" data-qr-state="stuck">
-        <span class="qr-state-icon">🚀</span>
-        <span class="qr-state-title">Can&apos;t Start (Frozen)</span>
-        <span class="qr-state-sub">Brisk wake &rarr; Box focus</span>
-      </button>
-      <button type="button" class="qr-state-card" data-qr-state="racing">
-        <span class="qr-state-icon">🌀</span>
-        <span class="qr-state-title">Racing Mind</span>
-        <span class="qr-state-sub">Humming + slow exhale</span>
-      </button>
-      <button type="button" class="qr-state-card" data-qr-state="scattered">
-        <span class="qr-state-icon">🎯</span>
-        <span class="qr-state-title">Scattered / Need Focus</span>
-        <span class="qr-state-sub">Micro-Box + Square path</span>
-      </button>
-      <button type="button" class="qr-state-card" data-qr-state="foggy">
-        <span class="qr-state-icon">☁️</span>
-        <span class="qr-state-title">Brain Fog / Low Energy</span>
-        <span class="qr-state-sub">Crisp nasal wake, no holds</span>
-      </button>
-      <button type="button" class="qr-state-card" data-qr-state="wired">
-        <span class="qr-state-icon">🌙</span>
-        <span class="qr-state-title">Wired / Can&apos;t Sleep</span>
-        <span class="qr-state-sub">4-8-2 slowdown + Sleep Mode</span>
-      </button>
-    </div>
-    <div class="qr-step-field">
-      <label for="qr-next-step">Optional: One tiny next step after breathing</label>
-      <input type="text" id="qr-next-step" maxlength="80" placeholder="e.g., Open doc and write 1 line" autocomplete="off">
+
+    <nav id="lib-tab-bar" class="lib-tab-bar" role="tablist" aria-label="Practice categories">
+      <button type="button" id="lib-tab-quick" class="lib-tab-btn active" role="tab" aria-selected="true" data-lib-tab="quick">⚡ Quick Reset</button>
+      <button type="button" id="lib-tab-calm" class="lib-tab-btn" role="tab" aria-selected="false" data-lib-tab="calm">🌊 Calm &amp; Sleep</button>
+      <button type="button" id="lib-tab-energy" class="lib-tab-btn" role="tab" aria-selected="false" data-lib-tab="energy">🔥 Energy</button>
+      <button type="button" id="lib-tab-athletic" class="lib-tab-btn" role="tab" aria-selected="false" data-lib-tab="athletic">🫁 Athletic</button>
+      <button type="button" id="lib-tab-saved" class="lib-tab-btn" role="tab" aria-selected="false" data-lib-tab="saved">★ Saved</button>
+    </nav>
+
+    <div class="lib-body">
+      <div id="lib-search-results" class="lib-cards-grid hidden" aria-live="polite"></div>
+
+      <section id="lib-panel-quick" class="lib-panel" role="tabpanel" aria-labelledby="lib-tab-quick">
+        <div class="lib-section-label">How do you feel right now?</div>
+        <div class="qr-state-grid">
+          <button type="button" class="qr-state-card" data-qr-state="overwhelmed">
+            <span class="qr-state-icon">🫧</span>
+            <span class="qr-state-title">Overwhelmed / Panic</span>
+            <span class="qr-state-sub">Physiological Sigh + somatic release</span>
+          </button>
+          <button type="button" class="qr-state-card" data-qr-state="stuck">
+            <span class="qr-state-icon">🚀</span>
+            <span class="qr-state-title">Can&apos;t Start (Frozen)</span>
+            <span class="qr-state-sub">Brisk wake &rarr; Box focus</span>
+          </button>
+          <button type="button" class="qr-state-card" data-qr-state="racing">
+            <span class="qr-state-icon">🌀</span>
+            <span class="qr-state-title">Racing Mind</span>
+            <span class="qr-state-sub">Humming + slow exhale</span>
+          </button>
+          <button type="button" class="qr-state-card" data-qr-state="scattered">
+            <span class="qr-state-icon">🎯</span>
+            <span class="qr-state-title">Scattered / Need Focus</span>
+            <span class="qr-state-sub">Micro-Box + Square path</span>
+          </button>
+          <button type="button" class="qr-state-card" data-qr-state="foggy">
+            <span class="qr-state-icon">☁️</span>
+            <span class="qr-state-title">Brain Fog / Low Energy</span>
+            <span class="qr-state-sub">Crisp nasal wake, no holds</span>
+          </button>
+          <button type="button" class="qr-state-card" data-qr-state="wired">
+            <span class="qr-state-icon">🌙</span>
+            <span class="qr-state-title">Wired / Can&apos;t Sleep</span>
+            <span class="qr-state-sub">4-8-2 slowdown + Sleep Mode</span>
+          </button>
+        </div>
+        <div class="qr-step-field">
+          <label for="qr-next-step">Optional: One tiny next step after breathing</label>
+          <input type="text" id="qr-next-step" maxlength="80" placeholder="e.g., Open doc and write 1 line" autocomplete="off">
+        </div>
+        <div class="lib-section-label">Quick Protocols &amp; ADHD Routines</div>
+        <div id="lib-cards-quick" class="lib-cards-grid"></div>
+      </section>
+
+      <section id="lib-panel-calm" class="lib-panel" role="tabpanel" aria-labelledby="lib-tab-calm" hidden>
+        <div id="lib-cards-calm" class="lib-cards-grid"></div>
+      </section>
+
+      <section id="lib-panel-energy" class="lib-panel" role="tabpanel" aria-labelledby="lib-tab-energy" hidden>
+        <div id="lib-cards-energy" class="lib-cards-grid"></div>
+        <div class="lib-section-label">7-Day Guided Intro Journey</div>
+        <div id="lib-journey-strip" class="lib-journey-strip"></div>
+      </section>
+
+      <section id="lib-panel-athletic" class="lib-panel" role="tabpanel" aria-labelledby="lib-tab-athletic" hidden>
+        <div id="lib-cards-athletic" class="lib-cards-grid"></div>
+        <div id="lib-bolt-card" class="lib-bolt-card"></div>
+      </section>
+
+      <section id="lib-panel-saved" class="lib-panel" role="tabpanel" aria-labelledby="lib-tab-saved" hidden>
+        <div class="lib-saved-toolbar">
+          <button type="button" id="btn-lib-open-routines" class="btn btn-secondary" style="min-height:36px;font-size:0.78rem;">+ Build Multi-Phase Routine</button>
+        </div>
+        <div id="lib-cards-saved" class="lib-cards-grid"></div>
+      </section>
     </div>
   </dialog>
 
